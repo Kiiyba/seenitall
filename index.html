@@ -40,8 +40,7 @@ a{color:inherit}
 svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .top{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:calc(10px + env(safe-area-inset-top,0px)) var(--gut) 10px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
 .logo{text-decoration:none;display:flex;align-items:center;gap:8px;font:800 26px/1 'Big Shoulders Display',Impact,sans-serif;letter-spacing:.01em;margin-right:auto}
-.logo i{width:22px;height:22px;border-radius:5px;background:var(--acc);display:grid;place-items:center}
-.logo i::after{content:"";width:0;height:0;border-left:8px solid #fff;border-top:5px solid transparent;border-bottom:5px solid transparent;margin-left:2px}
+.logo svg{width:32px;height:24px;flex:none}
 .sw{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute);min-height:44px}
 .sw span{width:38px;height:22px;border-radius:11px;background:var(--line);position:relative;transition:background .2s}
 .sw span::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .2s}
@@ -186,12 +185,59 @@ select{font:15px Inter,sans-serif;color:var(--ink);background:var(--card);border
 .foot{font-size:13px;color:var(--mute);margin:30px 0 10px;line-height:1.5}
 .more{display:flex;justify-content:center;margin:20px 0}
 .pch img{width:26px;height:26px;border-radius:50%;object-fit:cover;margin-left:-6px}
+/* Tonight's picks swipe deck */
+body.decking{overflow:hidden;padding-bottom:0}
+body.decking .top,body.decking .tabs,body.decking .view{display:none}
+.deck{position:fixed;inset:0;z-index:40;background:#000;color:#fff;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+.dkst{position:absolute;inset:0}
+.dkcard{position:absolute;inset:0;overflow:hidden;will-change:transform}
+.dkbg{position:absolute;inset:-60px;background:#111 center/cover;filter:blur(30px) brightness(.5)}
+.dkpo{position:absolute;left:50%;top:0;transform:translateX(-50%);width:min(100%,62svh);aspect-ratio:2/3;object-fit:cover;pointer-events:none;-webkit-user-drag:none}
+.dkcard::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.5) 0,transparent 15%,transparent 42%,rgba(0,0,0,.92) 76%);pointer-events:none}
+.dkinfo{position:absolute;z-index:2;left:var(--gut);right:84px;bottom:calc(156px + env(safe-area-inset-bottom,0px))}
+.dkinfo h2{font:800 clamp(34px,9vw,54px)/1 'Big Shoulders Display',Impact,sans-serif;margin:4px 0 6px;text-wrap:balance}
+.dkinfo .meta{color:rgba(255,255,255,.78)}
+.dkov{margin:8px 0 0;font-size:15px;color:rgba(255,255,255,.9);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.dkwhy{font-size:13px;font-weight:600;color:#ff8a8c}
+.dks{position:absolute;z-index:3;top:calc(96px + env(safe-area-inset-top,0px));padding:6px 12px;border:3px solid;border-radius:10px;font:800 28px/1 'Big Shoulders Display',Impact,sans-serif;letter-spacing:.04em;text-transform:uppercase;opacity:0;pointer-events:none}
+.dks.w{left:22px;color:#4ade80;transform:rotate(-12deg)}
+.dks.n{right:22px;color:#ff6b6e;transform:rotate(12deg)}
+.dkplay{position:absolute;z-index:2;left:50%;top:calc(min(100vw,62svh) * .75);transform:translate(-50%,-50%);width:64px;height:64px;border-radius:50%;background:rgba(0,0,0,.45);display:grid;place-items:center;pointer-events:none}
+.dkplay svg{width:28px;height:28px;fill:#fff;stroke:none;margin-left:3px}
+.dktop{position:absolute;z-index:4;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(12px + env(safe-area-inset-top,0px)) var(--gut) 0;pointer-events:none}
+.dktop>*{pointer-events:auto}
+.dkh{font:800 24px/1 'Big Shoulders Display',Impact,sans-serif;display:flex;align-items:center;gap:8px;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+.dkh svg{width:30px;height:23px;flex:none}
+.dkkind{min-height:36px;padding:0 14px;border-radius:18px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.3);font-size:14px;font-weight:600}
+.dkui{position:absolute;inset:0;z-index:4;pointer-events:none}
+.dkui button{pointer-events:auto}
+.dkrail{position:absolute;right:8px;bottom:calc(156px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px}
+.dkrb{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:600;width:64px;text-shadow:0 1px 4px rgba(0,0,0,.7)}
+.dkrb span{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.2)}
+.dkact{position:absolute;left:0;right:0;bottom:calc(66px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;gap:44px}
+.dkab{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;font-weight:600}
+.dkab span{width:62px;height:62px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.5);border:2px solid}
+.dkab.n span{border-color:#ff6b6e;color:#ff6b6e}
+.dkab.w span{border-color:#4ade80;color:#4ade80}
+.dkab svg{width:28px;height:28px;stroke-width:2.5}
+.dkbar{position:absolute;z-index:5;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;gap:8px;min-height:calc(54px + env(safe-area-inset-bottom,0px));padding-bottom:env(safe-area-inset-bottom,0px);background:rgba(13,13,16,.95);border-top:1px solid rgba(255,255,255,.12);font-weight:700;font-size:15px}
+.dkload{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:14px;text-align:center;padding:0 30px;color:rgba(255,255,255,.8)}
+.dkt{position:absolute;z-index:6;left:50%;top:calc(60px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:rgba(24,24,28,.96);border:1px solid rgba(255,255,255,.15);padding:8px 8px 8px 16px;border-radius:22px;font-size:14px;white-space:nowrap;max-width:92vw}
+.dkt[hidden]{display:none}
+.dkt button{color:#ff8a8c;font-weight:700;padding:6px 10px;min-height:32px}
+.dktr{position:absolute;z-index:5;left:0;right:0;top:calc(56px + env(safe-area-inset-top,0px));background:#000}
+.dktr iframe{display:block;width:100%;aspect-ratio:16/9;border:0}
+.dktr .x{position:absolute;right:10px;bottom:-50px;background:rgba(0,0,0,.6);color:#fff}
+.dkhint{position:absolute;inset:0;z-index:8;background:rgba(0,0,0,.84);display:grid;place-items:center;padding:24px;text-align:center}
+.dkhint ul{list-style:none;padding:0;margin:0 0 22px;display:grid;gap:14px;font-size:16px}
+.dkhint b{display:block;font-size:13px;color:#ff8a8c;font-weight:700;margin-bottom:2px}
+@media(prefers-reduced-motion:reduce){.dkcard{transition:none!important}}
 
 </style>
 </head>
 <body>
 <header class="top">
-  <a class="logo" href="#home" aria-label="SeenItAll home"><i></i>SeenItAll</a>
+  <a class="logo" href="#home" aria-label="SeenItAll home"><svg viewBox="0 0 48 36" aria-hidden="true"><rect x="3.5" y="3.5" width="41" height="24" rx="4" fill="none" stroke="currentColor" stroke-width="3"/><path d="M7 33h8M33 33h8" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M9 15.5Q24 2.5 39 15.5Q24 28.5 9 15.5Z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><circle cx="24" cy="15.5" r="5" fill="#e5383b"/></svg>SeenItAll</a>
   <button class="sw" id="hide" role="switch" aria-checked="true"><span></span>Hide seen</button>
   <div class="kinds" id="kinds" role="group" aria-label="Show"><button data-kind="" aria-pressed="true">All</button><button data-kind="m" aria-pressed="false">Movies</button><button data-kind="t" aria-pressed="false">Series</button></div>
 </header>
