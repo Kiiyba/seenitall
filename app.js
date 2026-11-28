@@ -491,7 +491,8 @@ function library() {
   <div class="qa"><h3>Favourite directors and actors</h3><p class="meta">Their work gets a boost in your recommendations and its own rows.</p><div id="favl" class="chips wrap" style="margin:10px 0 0"></div><div class="search"><label for="pq">${I.search}<input id="pq" type="search" placeholder="Add a director or actor" autocomplete="off"></label></div><div id="pql"></div></div>
   <div class="seg" role="group" aria-label="Lists">${[['watch', 'Watchlist', S.watch.length], ['seen', 'Seen', S.seen.length], ['loved', 'Loved', S.loved.length]].map(t => `<button data-lib="${t[0]}" aria-pressed="${tab === t[0]}">${t[1]} ${t[2]}</button>`).join('')}</div>
   <div>${list.length ? `<div class="grid">${list.map(card).join('')}</div>` : `<div class="empty">${tab === 'watch' ? 'Nothing saved yet. Tap Watchlist on any title to keep it here.' : tab === 'seen' ? 'Nothing marked as seen yet.' : 'Heart the things you love to shape your recommendations.'}</div>`}</div>
-  <div class="qa" style="margin-top:28px"><h3>Bring your lists from the prototype</h3><p class="meta">In the old SeenItAll prototype, open Library and copy the code under "Move to the SeenItAll app", then paste it here.</p><textarea class="ta" id="imp" placeholder="Paste your code here"></textarea><div class="btns" style="margin-top:8px"><button class="b pri" data-imp>Import</button></div><p class="meta" id="impmsg"></p></div>
+  <div class="qa" style="margin-top:28px"><h3>Bring in lists from the prototype or another device</h3><p class="meta">Paste a code from the old SeenItAll prototype (Library → "Move to the SeenItAll app") or from SeenItAll on another device. Lists are combined; nothing here is removed.</p><textarea class="ta" id="imp" placeholder="Paste your code here"></textarea><div class="btns" style="margin-top:8px"><button class="b pri" data-imp>Import</button></div><p class="meta" id="impmsg"></p></div>
+  <div class="qa"><h3>Move your lists to another device</h3><p class="meta">Copy this code and paste it into Library on your other device. It carries your seen, loved and watchlist titles and favourite people.</p><textarea class="ta" id="exp" readonly>${esc(exportCode())}</textarea><div class="btns" style="margin-top:8px"><button class="b" data-exp>Copy code</button></div><p class="meta" id="expmsg"></p></div>
   <div class="qa"><h3>Settings</h3>
    <div class="fg"><span>Region</span><select id="reg" aria-label="Region for where-to-watch">${[['GB','United Kingdom'],['IE','Ireland'],['US','United States'],['CA','Canada'],['AU','Australia'],['NZ','New Zealand'],['FR','France'],['DE','Germany'],['ES','Spain'],['IT','Italy'],['NL','Netherlands'],['JP','Japan'],['KR','South Korea'],['IN','India']].map(r => `<option value="${r[0]}"${S.region === r[0] ? ' selected' : ''}>${r[1]}</option>`).join('')}</select></div>
    <p class="meta">Region decides which streaming services are shown under "Where to watch".</p>
@@ -524,11 +525,34 @@ async function pqList(v) {
 }
 function favl() { const el = $('#favl'); if (el) el.innerHTML = S.fav.length ? S.fav.map(f => `<button class="ch fav" data-person="${f.id}" data-pn="${esc(f.n)}">${I.star}${esc(f.n)}</button>`).join('') : '<span class="meta">None yet. Search below, or tap a name on any title.</span>'; }
 
+/* SIA2 codes move lists between devices running this app: exact TMDB keys, so no searching needed. */
+function exportCode() {
+  const keys = [...new Set([...S.seen, ...S.loved, ...S.watch])], items = {};
+  keys.forEach(k => { if (S.items[k]) items[k] = S.items[k]; });
+  const bytes = new TextEncoder().encode(JSON.stringify({ v: 2, seen: S.seen, loved: S.loved, watch: S.watch, items, fav: S.fav }));
+  let bin = ''; for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return 'SIA2:' + btoa(bin);
+}
+function mergeV2(data) {
+  let added = 0;
+  ['seen', 'loved', 'watch'].forEach(l => (data[l] || []).forEach(k => {
+    const it = data.items && data.items[k]; if (!it || !it.key) return;
+    if (!S.items[k]) S.items[k] = it;
+    if (!ITEMS[k]) ITEMS[k] = Object.assign({}, it);
+    if (!S[l].includes(k)) { S[l].push(k); added++; }
+  }));
+  S.loved.forEach(k => { if (!S.seen.includes(k)) S.seen.push(k); });
+  S.watch = S.watch.filter(k => !S.seen.includes(k));
+  let favs = 0; (data.fav || []).forEach(f => { if (f && f.id && !isFav(f.id)) { S.fav.push(f); favs++; } });
+  save(); library();
+  $('#impmsg').textContent = `Combined. Added ${added} list entr${added === 1 ? 'y' : 'ies'}${favs ? ` and ${favs} favourite ${favs === 1 ? 'person' : 'people'}` : ''}. Anything already here was kept.`;
+}
 async function runImport(code) {
   const msg = $('#impmsg'); const say = t => { if (msg) msg.textContent = t; };
   let data;
-  try { const b = atob(code.trim().replace(/^SIA1:/, '').replace(/\s+/g, '')); data = JSON.parse(new TextDecoder().decode(Uint8Array.from(b, ch => ch.charCodeAt(0)))); }
-  catch (e) { say('That code doesn\'t look right. Copy it again from the prototype and paste the whole thing.'); return; }
+  try { const b = atob(code.trim().replace(/^SIA[12]:/, '').replace(/\s+/g, '')); data = JSON.parse(new TextDecoder().decode(Uint8Array.from(b, ch => ch.charCodeAt(0)))); }
+  catch (e) { say('That code doesn\'t look right. Copy it again and paste the whole thing.'); return; }
+  if (data && data.v === 2) return mergeV2(data);
   const lists = ['seen', 'loved', 'watch'], all = [];
   lists.forEach(l => (data[l] || []).forEach(e => all.push([l, e])));
   let done = 0, miss = [];
@@ -703,6 +727,7 @@ document.addEventListener('click', e => {
   if (ds.showseen !== undefined) { S.hide = false; save(); syncTop(); return results(); }
   if (ds.lib) { S.lib = ds.lib; save(); return library(); }
   if (ds.imp !== undefined) { const v = $('#imp').value; if (v.trim()) runImport(v); return; }
+  if (ds.exp !== undefined) { const ta = $('#exp'), m = $('#expmsg'); const fb = () => { ta.focus(); ta.select(); if (m) m.textContent = 'Selected. Copy it with your device\'s copy option.'; }; if (navigator.clipboard) navigator.clipboard.writeText(ta.value).then(() => { if (m) m.textContent = 'Copied. Now paste it into Library on your other device.'; }, fb); else fb(); return; }
   if (ds.tok !== undefined) { S.token = ''; memo.clear(); save(); return route(true); }
   if (ds.wipe !== undefined) {
     if (t.dataset.armed) { const tok = S.token, reg = S.region; S = { token: tok, region: reg, seen: [], loved: [], watch: [], fav: [], items: {}, hide: true, kind: '', lib: 'watch' }; save(); syncTop(); return library(); }
