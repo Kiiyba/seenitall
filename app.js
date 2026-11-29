@@ -799,39 +799,67 @@ function addRow(id) {
   route(true);
   setTimeout(() => { const el = view.querySelector(`[data-rid="${CSS.escape(id)}"]`); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('swapin'); } }, 80);
 }
-/* press and hold a row title, then drag. Only that row folds into a small floating card (like an album);
-   a thin line shows where it will land. The other rows stay put. */
+/* press and hold a row title, then drag. That row fades back and a small album-style card follows your finger;
+   a faint line floats where it will land. Nothing else moves until you let go, then the rows glide into place. */
 let drag = null;
 function homeDrag() {
   if (view.dataset.dragInit) return; view.dataset.dragInit = '1';
+  const ease = 'cubic-bezier(.22,.9,.24,1)';
   const start = (x, y, target) => {
     if (last !== 'home' || drag) return;
     const hd = target.closest('.sh.bn .shh'); if (!hd || target.closest('button,a')) return;
     drag = { sec: hd.closest('.sh'), x, y, live: false, t: setTimeout(lift, 380) };
   };
   function lift() {
-    if (!drag) return; drag.live = true; if (navigator.vibrate) navigator.vibrate(12);
+    if (!drag) return; drag.live = true; if (navigator.vibrate) navigator.vibrate(10);
     const sec = drag.sec, img = sec.querySelector('.row img'), t = sec.querySelector('.shh h2').textContent;
+    document.documentElement.classList.add('dragging');
     const g = document.createElement('div'); g.className = 'ghost';
     g.innerHTML = `<span class="gth">${img ? `<img src="${esc(img.src)}" alt="">` : ''}</span><b>${esc(t)}</b>${I.edit}`;
-    g.style.top = (drag.y - 32) + 'px'; document.body.appendChild(g); drag.g = g;
-    requestAnimationFrame(() => g.classList.add('on'));
-    sec.style.height = sec.offsetHeight + 'px'; void sec.offsetHeight; sec.classList.add('drop'); sec.style.height = '';
+    g.style.transform = `translateY(${drag.y - 32}px) scale(.94)`; document.body.appendChild(g);
+    const line = document.createElement('div'); line.className = 'dline'; document.body.appendChild(line);
+    drag.g = g; drag.line = line;
+    sec.classList.add('lifting');
+    requestAnimationFrame(() => { g.classList.add('on'); g.style.transform = `translateY(${drag.y - 32}px)`; });
+    place(); tick();
+  }
+  /* where would it land? before the first other row whose middle is below the finger */
+  function place() {
+    if (!drag || !drag.live) return;
+    const others = [...view.querySelectorAll('.sh.bn')].filter(s => s !== drag.sec);
+    let before = null, top;
+    for (const s of others) { const r = s.getBoundingClientRect(); if (drag.y < r.top + r.height / 2) { before = s; top = r.top - 10; break; } }
+    if (!before && others.length) top = others[others.length - 1].getBoundingClientRect().bottom + 8;
+    drag.before = before;
+    drag.line.style.transform = `translateY(${Math.round(top + window.scrollY)}px)`;
+    drag.line.classList.add('on');
+  }
+  function tick() {
+    if (!drag || !drag.live) return;
+    const y = drag.y, edge = 120;
+    const d = y < edge ? -(edge - y) / edge : y > innerHeight - edge ? (y - innerHeight + edge) / edge : 0;
+    const v = Math.sign(d) * Math.min(1, d * d) * 9; /* gentle, speeds up the closer you get to the edge */
+    if (v) { window.scrollBy(0, v); place(); }
+    requestAnimationFrame(tick);
   }
   const move = (x, y) => {
     if (!drag) return false;
     if (!drag.live) { if (Math.hypot(x - drag.x, y - drag.y) > 8) { clearTimeout(drag.t); drag = null; } return false; }
-    drag.g.style.top = (y - 32) + 'px'; drag.y = y;
-    for (const s of view.querySelectorAll('.sh.bn')) { if (s === drag.sec) continue; const r = s.getBoundingClientRect(); if (y > r.top && y < r.bottom) { if (y < r.top + r.height / 2) { if (s.previousElementSibling !== drag.sec) s.before(drag.sec); } else if (s.nextElementSibling !== drag.sec) s.after(drag.sec); break; } }
-    if (y < 110) window.scrollBy(0, -10); else if (y > innerHeight - 110) window.scrollBy(0, 10);
+    drag.y = y; drag.g.style.transform = `translateY(${y - 32}px)`; place();
     return true;
   };
   const end = () => {
     if (!drag) return; clearTimeout(drag.t); const d = drag; drag = null; if (!d.live) return;
-    const sec = d.sec, g = d.g, to = sec.getBoundingClientRect().top;
-    g.style.top = (to - 26) + 'px'; g.classList.remove('on'); setTimeout(() => g.remove(), 500);
-    sec.classList.remove('drop'); const h = sec.scrollHeight; sec.style.height = '6px'; void sec.offsetHeight;
-    sec.style.height = h + 'px'; setTimeout(() => { sec.style.height = ''; }, 600);
+    const secs = [...view.querySelectorAll('.sh.bn')], first = new Map(secs.map(s => [s, s.getBoundingClientRect().top]));
+    if (d.before) d.before.before(d.sec); else secs[secs.length - 1].after(d.sec);
+    /* FLIP: everything that moved glides from where it was */
+    secs.forEach(s => { const dy = first.get(s) - s.getBoundingClientRect().top; if (Math.abs(dy) > 1) { s.style.transition = 'none'; s.style.transform = `translateY(${dy}px)`; } });
+    requestAnimationFrame(() => requestAnimationFrame(() => secs.forEach(s => { if (s.style.transform) { s.style.transition = `transform .55s ${ease}`; s.style.transform = ''; } })));
+    setTimeout(() => secs.forEach(s => { s.style.transition = ''; }), 650);
+    d.sec.classList.remove('lifting');
+    const to = d.sec.getBoundingClientRect().top;
+    d.g.style.transform = `translateY(${to}px)`; d.g.classList.remove('on'); d.line.classList.remove('on');
+    setTimeout(() => { d.g.remove(); d.line.remove(); document.documentElement.classList.remove('dragging'); }, 500);
     const ids = [...view.querySelectorAll('.sh.bn')].map(s => s.dataset.rid);
     setHome({ order: [...ids, ...homeOrder().filter(x => !ids.includes(x))] }); SHOWN_ROWS = ids;
   };
@@ -1187,7 +1215,7 @@ async function deckMore() {
 }
 function dkCard(e, cls) {
   const it = e.it, meta = [it.y, it.k === 't' ? 'Series' : 'Film', ...(it.g || []).slice(0, 2).map(g => GNAME[g]).filter(Boolean), it.r ? '★ ' + it.r.toFixed(1) : ''].filter(Boolean).join(' · ');
-  return `<div class="dkcard ${cls}"><div class="dkbg" style="background-image:url('${IMG}${Q().bg}${esc(it.p)}')"></div><img class="dkpo" src="${IMG}${cls === 'cur' ? Q().deck : Q().next}${esc(it.p)}" alt="" draggable="false"><span class="dks w">Watchlist</span><span class="dks n">Not for me</span><div class="dkplay">${I.play}</div><div class="dkinfo">${e.why ? `<span class="dkwhy">${esc(e.why)}</span>` : ''}<h2>${esc(it.t)}</h2><p class="meta">${esc(meta)}</p>${it.ov ? `<p class="dkov">${esc(it.ov)}</p>` : ''}</div></div>`;
+  return `<div class="dkcard ${cls}" data-key="${esc(it.key)}"><div class="dkbg" style="background-image:url('${IMG}${Q().bg}${esc(it.p)}')"></div><img class="dkpo" src="${IMG}${Q().deck}${esc(it.p)}" decoding="sync" alt="" draggable="false"><span class="dks w">Watchlist</span><span class="dks n">Not for me</span><div class="dkplay">${I.play}</div><div class="dkinfo">${e.why ? `<span class="dkwhy">${esc(e.why)}</span>` : ''}<h2>${esc(it.t)}</h2><p class="meta">${esc(meta)}</p>${it.ov ? `<p class="dkov">${esc(it.ov)}</p>` : ''}</div></div>`;
 }
 const dkUI = () => `<div class="dkrail"><button class="dkrb" data-dk="loved"><span>${I.heart}</span>Loved it</button><button class="dkrb" data-dk="seen"><span>${I.check}</span>Seen it</button><button class="dkrb" data-dk="trailer"><span>${I.play}</span>Trailer</button><button class="dkrb" data-dk="info"><span>${I.info}</span>Details</button><button class="dkrb" data-dk="home" aria-label="Browse everything"><span>${I.grid}</span>Browse</button></div>`;
 const dkHint = () => `<div class="dkhint" id="dkhint"><div><h2 class="ph">Picks</h2><ul><li><b>Swipe up or down</b>Next or previous pick</li><li><b>Swipe right</b>Add it to your watchlist</li><li><b>Swipe left</b>Not interested. It won't be suggested again</li><li><b>Tap the poster</b>Play the trailer</li><li><b>Tap Browse, bottom right</b>Go to the full app</li></ul><button class="b pri" data-dk="hintok">Got it</button></div></div>`;
@@ -1211,10 +1239,22 @@ function renderDk(dir = 0) {
   if (poolSize() < 25 && !DK.busy) { const my = DK; deckMore().then(() => { if (DK !== my || last !== 'picks') return; if (DK.list.length - DK.i < 8) deal(10); if (!curCard()) renderDk(0); else if (!nxCard() && DK.list[DK.i + 1]) curCard().insertAdjacentHTML('beforebegin', dkCard(DK.list[DK.i + 1], 'nx')); }); }
   const e = DK.list[DK.i], n = DK.list[DK.i + 1];
   if (!e) { st.innerHTML = DK.busy ? '<div class="dkload">Finding more picks…</div>' : '<div class="dkload"><p>You\'ve seen every pick for now. More appear as the hour passes.</p><button class="b pri" data-dk="home">Browse everything</button></div>'; return; }
-  st.innerHTML = (n ? dkCard(n, 'nx') : '') + dkCard(e, 'cur');
-  const c = curCard();
-  if (dir < 0) { c.style.transform = 'translateY(-100%)'; requestAnimationFrame(() => requestAnimationFrame(() => { c.style.transition = 'transform .3s cubic-bezier(.2,.8,.2,1)'; c.style.transform = ''; })); }
-  else if (dir === 0) { c.style.transform = 'scale(.94)'; c.style.opacity = '0'; requestAnimationFrame(() => requestAnimationFrame(() => { c.style.transition = 'transform .3s cubic-bezier(.2,.8,.2,1), opacity .25s'; c.style.transform = ''; c.style.opacity = ''; })); }
+  const old = nxCard(), ease = 'cubic-bezier(.22,.9,.24,1)';
+  if (dir > 0 && old && old.dataset.key === e.it.key) {
+    /* the waiting card is already on screen with its image loaded: bring it forward instead of rebuilding it */
+    const gone = curCard(); if (gone) gone.remove();
+    old.style.transition = 'none'; old.style.transform = ''; old.style.filter = ''; old.classList.replace('nx', 'cur');
+    if (n) old.insertAdjacentHTML('beforebegin', dkCard(n, 'nx'));
+  } else {
+    const t = document.createElement('div'); t.innerHTML = (n ? dkCard(n, 'nx') : '') + dkCard(e, 'cur');
+    const c = t.querySelector('.dkcard.cur'), im = c.querySelector('.dkpo');
+    c.style.opacity = '0'; c.style.transform = dir < 0 ? 'translateY(-100%)' : 'scale(.96)';
+    const olds = [...st.children];
+    const go = () => { if (!c.isConnected) return; requestAnimationFrame(() => { c.style.transition = `transform .45s ${ease}, opacity .35s ease`; c.style.opacity = ''; c.style.transform = ''; setTimeout(() => olds.forEach(x => x.remove()), 480); }); };
+    olds.forEach(x => { if (x.classList.contains('nx')) x.remove(); else x.classList.replace('cur', 'old'); });
+    st.append(...t.children);
+    if (im.complete) go(); else { const to = setTimeout(go, 350); im.decode().catch(() => {}).then(() => { clearTimeout(to); go(); }); }
+  }
   SHOWN[e.it.key] = Date.now(); saveShown();
   orderAhead();
   const nn = DK.list[DK.i + 2]; if (nn) { const im = new Image(); im.src = IMG + Q().deck + nn.it.p; }

@@ -206,10 +206,13 @@ select{font:15px Inter,sans-serif;color:var(--ink);background:var(--card);border
 .sh.bn.min .shh{margin-bottom:0}
 .sh.bn.min .shh p,.sh.bn.min .lnk{opacity:0;pointer-events:none;height:0;margin:0}
 .sh.bn.min h2{color:var(--mute);font-size:17px}
-.sh.bn.drop{height:4px;margin:14px var(--gut);border-radius:2px;background:var(--line);overflow:hidden}
-.sh.bn.drop>*{opacity:0;transition:opacity .3s}
-.ghost{position:fixed;z-index:60;left:var(--gut);right:var(--gut);display:flex;align-items:center;gap:12px;padding:8px 16px 8px 8px;border-radius:18px;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 18px 44px rgba(0,0,0,.22);pointer-events:none;opacity:0;transform:scale(.94);transition:opacity .4s ease,transform .45s cubic-bezier(.22,.9,.24,1),top .5s cubic-bezier(.22,.9,.24,1)}
-.ghost.on{opacity:1;transform:scale(1);transition:opacity .4s ease,transform .45s cubic-bezier(.22,.9,.24,1)}
+.sh.bn.lifting{opacity:.3;transition:opacity .45s ease}
+html.dragging{overflow-anchor:none}
+html.dragging body{overflow-anchor:none;user-select:none;-webkit-user-select:none}
+.ghost{position:fixed;z-index:60;top:0;left:var(--gut);right:var(--gut);display:flex;align-items:center;gap:12px;padding:8px 16px 8px 8px;border-radius:18px;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 18px 44px rgba(0,0,0,.22);pointer-events:none;opacity:0;will-change:transform;transition:opacity .4s ease,transform .5s cubic-bezier(.22,.9,.24,1)}
+.ghost.on{opacity:1;transition:opacity .4s ease}
+.dline{position:absolute;z-index:55;top:0;left:var(--gut);right:var(--gut);height:3px;border-radius:2px;background:var(--mute);opacity:0;pointer-events:none;will-change:transform;transition:opacity .35s ease,transform .28s cubic-bezier(.22,.9,.24,1)}
+.dline.on{opacity:.45}
 .ghost b{flex:1;font-size:16px}
 .ghost>svg{color:var(--mute)}
 .gth{width:48px;height:48px;border-radius:10px;overflow:hidden;background:var(--card);flex:none;box-shadow:0 2px 8px rgba(0,0,0,.2)}
@@ -307,6 +310,7 @@ body.decking .top,body.decking .tabs,body.decking .view{display:none}
 .dkst{position:absolute;inset:0}
 .dkcard{position:absolute;inset:0;overflow:hidden;will-change:transform;background:#000;transform-origin:50% 40%}
 .dkcard.cur{z-index:1;box-shadow:0 0 60px rgba(0,0,0,.7)}
+.dkcard.old{z-index:1;pointer-events:none}
 .dkcard.nx{z-index:0;transform:scale(.9);filter:brightness(.45);border-radius:24px}
 .dkcard.nx .dkinfo,.dkcard.nx .dkplay,.dkcard.nx .dks{opacity:0}
 .dkbg{position:absolute;inset:-80px;background:#111 center/cover;filter:blur(40px) saturate(1.7) brightness(.55)}
@@ -373,7 +377,7 @@ body.decking .top,body.decking .tabs,body.decking .view{display:none}
   <a href="#you" data-tab="you"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>You</a>
 </nav>
 <div class="sheet" id="sheet" hidden><div class="panel" id="panel" role="dialog" aria-modal="true" aria-label="Details" tabindex="-1"></div></div>
-<script src="data.js?v=13"></script>
-<script src="app.js?v=13"></script>
+<script src="data.js?v=14"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>
