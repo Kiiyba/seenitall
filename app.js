@@ -296,7 +296,7 @@ const skel = n => '<div class="sk"></div>'.repeat(n);
 const head = (id, title, sub, more) => `<div class="shh"><div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${more ? `<button class="lnk" ${more}>See all</button>` : ''}<button class="arr" data-sc="-1" aria-label="Scroll left">${I.l}</button><button class="arr" data-sc="1" aria-label="Scroll right">${I.r}</button></div>`;
 
 const LOAD = new Map(); let lid = 0;
-const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); const f = LOAD.get(e.target.id); LOAD.delete(e.target.id); if (f) f(e.target); } }), { rootMargin: '700px 0px' });
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); e.target.classList.add('seen-in'); const f = LOAD.get(e.target.id); LOAD.delete(e.target.id); if (f) f(e.target); } }), { rootMargin: '700px 0px' });
 const arm = root => root.querySelectorAll('[data-lazy]').forEach(el => io.observe(el));
 
 function lazyShelf(title, sub, loader, more, min = 4, id) {
@@ -1493,6 +1493,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === ' ') { e.preventDefault(); deckAct('trailer'); }
 });
 window.addEventListener('hashchange', () => route());
+let pxT = 0; addEventListener('scroll', () => { if (pxT || last !== 'home') return; pxT = requestAnimationFrame(() => { pxT = 0; const h = $('#hero'); if (h) h.style.setProperty('--py', Math.min(120, scrollY * .22).toFixed(1) + 'px'); }); }, { passive: true });
 window.addEventListener('storage', e => { if (e.key === KEY) location.reload(); });
 
 applyLook(); syncTop();
