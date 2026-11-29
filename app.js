@@ -102,7 +102,7 @@ const I = {
  cards:'<svg class="i" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="16" rx="2"/><path d="M9 21h6"/></svg>'
 };
 I.back = I.l;
-const LOGO = '<svg viewBox="0 0 48 36" aria-hidden="true"><rect x="3.5" y="3.5" width="41" height="24" rx="4" fill="none" stroke="currentColor" stroke-width="3"/><path d="M7 33h8M33 33h8" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M9 15.5Q24 2.5 39 15.5Q24 28.5 9 15.5Z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><circle cx="24" cy="15.5" r="5" fill="#e5383b"/></svg>';
+const LOGO = '<svg viewBox="4.5 2 43.5 32" aria-hidden="true"><rect x="7.5" y="5" width="33" height="26" rx="4" fill="none" stroke="currentColor" stroke-width="3"/><path d="M45.5 14v8" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M16 18Q24 9 32 18Q24 27 16 18Z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/></svg>';
 
 /* ---------- TMDB access ---------- */
 let active = 0; const waitQ = []; const memo = new Map();
