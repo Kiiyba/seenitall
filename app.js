@@ -829,9 +829,9 @@ function homeDrag() {
   const end = () => {
     if (!drag) return; clearTimeout(drag.t); const d = drag; drag = null; if (!d.live) return;
     const sec = d.sec, g = d.g, to = sec.getBoundingClientRect().top;
-    g.style.top = (to - 26) + 'px'; g.classList.remove('on'); setTimeout(() => g.remove(), 260);
+    g.style.top = (to - 26) + 'px'; g.classList.remove('on'); setTimeout(() => g.remove(), 500);
     sec.classList.remove('drop'); const h = sec.scrollHeight; sec.style.height = '6px'; void sec.offsetHeight;
-    sec.style.height = h + 'px'; setTimeout(() => { sec.style.height = ''; }, 320);
+    sec.style.height = h + 'px'; setTimeout(() => { sec.style.height = ''; }, 600);
     const ids = [...view.querySelectorAll('.sh.bn')].map(s => s.dataset.rid);
     setHome({ order: [...ids, ...homeOrder().filter(x => !ids.includes(x))] }); SHOWN_ROWS = ids;
   };
