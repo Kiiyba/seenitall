@@ -560,7 +560,8 @@ function pushCur() { if (!sheet.hidden && (cur || curP)) hist.push(cur ? { f: cu
 function closeD() { sheet.hidden = true; document.body.classList.remove('lock'); panel.innerHTML = ''; cur = curP = null; hist = []; if (dirty) { dirty = false; if (last === 'picks') renderDk(0); else route(true); } }
 function goBack() { const h = hist.pop(); if (!h) return; if (h.f) openD(h.f, false); else openP(h.p.id, h.p.n, false); }
 const sbar = () => `<div class="sbar">${hist.length ? `<button class="x" data-back aria-label="Back">${I.back}</button>` : '<span></span>'}<button class="x" data-close aria-label="Close">${I.x}</button></div>`;
-const actBtns = it => [['seen', 'Seen', I.check], ['loved', 'Loved', I.heart], ['watch', 'Watchlist', I.plus], ['nope', 'Not interested', I.x]].map(([k, l, ic]) => `<button class="b" data-act="${k}" data-id="${esc(it.key)}" aria-pressed="${S[k].includes(it.key)}">${ic}${l}</button>`).join('');
+const hidBar = key => S.nope.includes(key) ? `<div class="hidbar"><span>You marked this Not interested, so it's hidden everywhere.</span><button class="b pri" data-unhide="${esc(key)}">Bring it back</button></div>` : '';
+const actBtns = it => [['seen', 'Seen', I.check], ['loved', 'Loved', I.heart], ['watch', 'Watchlist', I.plus], ['nope', S.nope.includes(it.key) ? 'Hidden · tap to undo' : 'Not interested', I.x]].map(([k, l, ic]) => `<button class="b" data-act="${k}" data-id="${esc(it.key)}" aria-pressed="${S[k].includes(it.key)}">${ic}${l}</button>`).join('');
 
 async function openD(key, push = true) {
   if (key.startsWith('c:')) {
@@ -572,7 +573,7 @@ async function openD(key, push = true) {
   }
   if (push) pushCur(); cur = key; curP = null; show();
   const it0 = ITEMS[key];
-  panel.innerHTML = sbar() + (it0 ? `<div class="dh">${poster(it0)}<div><h2>${esc(it0.t)}</h2><p class="meta">${esc(it0.y || '')}</p></div></div>` : '') + '<div class="sk wide"></div>';
+  panel.innerHTML = sbar() + hidBar(key) + (it0 ? `<div class="dh">${poster(it0)}<div><h2>${esc(it0.t)}</h2><p class="meta">${esc(it0.y || '')}</p></div></div>` : '') + '<div class="sk wide"></div>';
   const [k, id] = key.split(':');
   try {
     const d = await api(`/${k === 't' ? 'tv' : 'movie'}/${id}`, { append_to_response: 'credits,videos,watch/providers,recommendations', include_video_language: 'en,null' });
@@ -603,12 +604,12 @@ function renderD(key, d) {
     const g = [['flatrate', 'Stream'], ['free', 'Free'], ['ads', 'With ads'], ['rent', 'Rent'], ['buy', 'Buy']].filter(([x]) => wp[x] && wp[x].length).map(([x, l]) => `<div class="pv"><span>${l}</span><div class="pvl">${wp[x].slice(0, 8).map(p => `<img src="${IMG}w92${esc(p.logo_path)}" alt="${esc(p.provider_name)}" title="${esc(p.provider_name)}" loading="lazy">`).join('')}</div></div>`).join('');
     return (g || '<p class="meta">Not available to stream, rent or buy here right now.</p>') + (wp.link ? `<a class="lnk" href="${esc(wp.link)}" target="_blank" rel="noopener">All viewing options</a>` : '') + '<p class="att">Streaming data from JustWatch</p>';
   };
-  panel.innerHTML = `${sbar()}
+  panel.innerHTML = `${sbar()}${hidBar(key)}
   <div class="dh">${poster(it)}<div><h2>${esc(it.t)}</h2><p class="meta">${[it.y, ctry, rt].filter(Boolean).map(esc).join(' · ')}</p>
   <div class="rt">${d.vote_average ? `<span><b>${d.vote_average.toFixed(1)}</b>TMDB · ${(d.vote_count || 0).toLocaleString('en-GB')} votes</span>` : ''}${c && c.im ? `<span><b>${c.im.toFixed(1)}</b>IMDb*</span>` : ''}${c && c.lb ? `<span><b>${c.lb.toFixed(1)}</b>Letterboxd*</span>` : ''}</div>
   <p class="meta">${(d.genres || []).map(g => esc(g.name)).join(', ')}</p></div></div>
   ${d.tagline ? `<p class="tag">${esc(d.tagline)}</p>` : ''}<p class="log">${esc(d.overview || (c && c.log) || '')}</p>
-  <div class="btns">${actBtns(it)}</div>
+  <div class="btns acts">${actBtns(it)}</div>
   ${tr ? `<button class="tr" data-trailer="${esc(tr.key)}" style="background-image:url('https://i.ytimg.com/vi/${encodeURIComponent(tr.key)}/hqdefault.jpg')"><span>${I.play}Play trailer</span></button>` : ''}
   <h3>Where to watch</h3>${prov()}
   ${dirs.length ? `<h3>${k === 't' ? 'Created by' : 'Directed by'}</h3><div class="chips wrap">${dirs.map(person).join('')}</div>` : ''}
@@ -812,8 +813,8 @@ function you() {
   <div class="stats"><div><b>${S.seen.length}</b><span>seen</span></div><div><b>${S.loved.length}</b><span>loved</span></div><div><b>${S.watch.length}</b><span>on watchlist</span></div></div>
   <div class="chips yjump">${[['lists', 'Lists'], ['taste', 'Taste'], ['stream', 'Streaming'], ['people', 'People'], ['layout', 'Home & Picks'], ['look', 'Look'], ['data', 'Data']].map(([i, l]) => `<button class="ch" data-jump="y-${i}">${l}</button>`).join('')}</div>
   ${sec('lists', 'Your lists', '', `<div class="seg" role="group" aria-label="Lists">${[['watch', 'Watchlist', S.watch.length], ['seen', 'Seen', S.seen.length], ['loved', 'Loved', S.loved.length], ['nope', 'Hidden', S.nope.length]].map(t => `<button data-lib="${t[0]}" aria-pressed="${tab === t[0]}">${t[1]} ${t[2]}</button>`).join('')}</div>
-   ${tab === 'nope' && list.length ? '<p class="meta" style="margin:-4px 0 12px">Titles you marked "Not interested". Open one and tap Not interested again to bring it back.</p>' : ''}
-   <div>${list.length ? `<div class="grid">${list.slice(0, 60).map(card).join('')}</div>${list.length > 60 ? `<p class="meta" style="margin-top:10px">Showing the latest 60 of ${list.length}.</p>` : ''}` : `<div class="empty">${tab === 'watch' ? 'Nothing saved yet. Swipe right in Picks, or tap Watchlist on any title.' : tab === 'seen' ? 'Nothing marked as seen yet.' : tab === 'nope' ? 'Nothing hidden. Titles you mark "Not interested" go here, and you can bring them back.' : 'Heart the things you love to shape your recommendations.'}</div>`}</div>
+   ${tab === 'nope' && list.length ? '<p class="meta" style="margin:-4px 0 12px">Titles you marked "Not interested". Tap Bring back to let them be suggested again.</p>' : ''}
+   <div>${list.length ? `<div class="grid">${list.slice(0, 60).map(it => tab === 'nope' ? `<div class="hidc">${card(it)}<button class="b sm" data-unhide="${esc(it.key)}">${I.back}Bring back</button></div>` : card(it)).join('')}</div>${list.length > 60 ? `<p class="meta" style="margin-top:10px">Showing the latest 60 of ${list.length}.</p>` : ''}` : `<div class="empty">${tab === 'watch' ? 'Nothing saved yet. Swipe right in Picks, or tap Watchlist on any title.' : tab === 'seen' ? 'Nothing marked as seen yet.' : tab === 'nope' ? 'Nothing hidden. Titles you mark "Not interested" go here, and you can bring them back.' : 'Heart the things you love to shape your recommendations.'}</div>`}</div>
    <h3 style="margin-top:22px">Add things you've already seen</h3><p class="meta">Tick what you've watched and heart what you loved.</p><div class="search"><label for="qa">${I.search}<input id="qa" type="search" placeholder="Search any film or series" autocomplete="off"></label></div><div id="qal"></div>`)}
   ${sec('taste', 'Your taste', 'This shapes Picks, your top 10 and Home. Tap a genre once for more of it, again to never see it, and again to reset.', `
    <h4 class="yh">Genres</h4><div class="chips wrap">${allGenres().map(gchip).join('')}</div>
@@ -1172,11 +1173,22 @@ function goDiscover(patch) {
 }
 hideBtn.addEventListener('click', () => { S.hide = !S.hide; save(); syncTop(); route(true); });
 
+function sheetLists(key) {
+  const it = ITEMS[key]; if (!it) return;
+  panel.querySelectorAll('.btns.acts').forEach(el => { el.innerHTML = actBtns(it); });
+  const hb = panel.querySelector('.hidbar'); if (hb) hb.remove();
+  const sb = panel.querySelector('.sbar'); if (sb && S.nope.includes(key)) sb.insertAdjacentHTML('afterend', hidBar(key));
+}
 document.addEventListener('click', e => {
   const t = e.target.closest('button,a'); if (!t) return; const ds = t.dataset;
   if (ds.close !== undefined) return closeD();
   if (ds.dk) return deckAct(ds.dk);
   if (ds.go) { location.hash = ds.go; return; }
+  if (ds.unhide) {
+    if (S.nope.includes(ds.unhide) && ITEMS[ds.unhide]) toggle('nope', ds.unhide);
+    if (!sheet.hidden) { dirty = true; sheetLists(ds.unhide); return; }
+    return refreshYou();
+  }
   if (ds.rowmenu) return rowMenu(ds.rowmenu);
   if (ds.rm) return rowAct(ds.rm, ds.rid);
   if (ds.er) return editAct(ds.er, ds.rid);
@@ -1188,7 +1200,7 @@ document.addEventListener('click', e => {
   if (ds.gp || ds.mood || ds.era || ds.len !== undefined || ds.subs !== undefined || ds.svc || ds.svcmode || ds.theme || ds.accent) return tasteAct(ds);
   if (ds.act) {
     toggle(ds.act, ds.id); dirty = true;
-    if (!sheet.hidden) { panel.querySelectorAll('[data-act]').forEach(b => b.setAttribute('aria-pressed', String(S[b.dataset.act].includes(b.dataset.id)))); return; }
+    if (!sheet.hidden) { sheetLists(ds.id); return; }
     if (ds.qa !== undefined) { qaList($('#qa') ? $('#qa').value : ''); dirty = false; return; }
     dirty = false; return route(true);
   }
