@@ -998,15 +998,15 @@ async function deckMore() {
 }
 function dkCard(e, cls) {
   const it = e.it, meta = [it.y, it.k === 't' ? 'Series' : 'Film', ...(it.g || []).slice(0, 2).map(g => GNAME[g]).filter(Boolean), it.r ? '★ ' + it.r.toFixed(1) : ''].filter(Boolean).join(' · ');
-  return `<div class="dkcard ${cls}"><div class="dkbg" style="background-image:url('${IMG}w342${esc(it.p)}')"></div><img class="dkpo" src="${IMG}w780${esc(it.p)}" alt="" draggable="false"><span class="dks w">Watchlist</span><span class="dks n">Not for me</span><div class="dkplay">${I.play}</div><div class="dkinfo">${e.why ? `<span class="dkwhy">${esc(e.why)}</span>` : ''}<h2>${esc(it.t)}</h2><p class="meta">${esc(meta)}</p>${it.ov ? `<p class="dkov">${esc(it.ov)}</p>` : ''}</div></div>`;
+  return `<div class="dkcard ${cls}"><div class="dkbg" style="background-image:url('${IMG}w342${esc(it.p)}')"></div><img class="dkpo" src="${IMG}${cls === 'cur' ? 'original' : 'w780'}${esc(it.p)}" alt="" draggable="false"><span class="dks w">Watchlist</span><span class="dks n">Not for me</span><div class="dkplay">${I.play}</div><div class="dkinfo">${e.why ? `<span class="dkwhy">${esc(e.why)}</span>` : ''}<h2>${esc(it.t)}</h2><p class="meta">${esc(meta)}</p>${it.ov ? `<p class="dkov">${esc(it.ov)}</p>` : ''}</div></div>`;
 }
-const dkUI = () => `<div class="dkrail"><button class="dkrb" data-dk="loved"><span>${I.heart}</span>Loved it</button><button class="dkrb" data-dk="seen"><span>${I.check}</span>Seen it</button><button class="dkrb" data-dk="trailer"><span>${I.play}</span>Trailer</button><button class="dkrb" data-dk="info"><span>${I.info}</span>Details</button></div>`;
-const dkHint = () => `<div class="dkhint" id="dkhint"><div><h2 class="ph">Picks</h2><ul><li><b>Swipe up or down</b>Next or previous pick</li><li><b>Swipe right</b>Add it to your watchlist</li><li><b>Swipe left</b>Not interested. It won't be suggested again</li><li><b>Tap the poster</b>Play the trailer</li><li><b>Tap the grid icon at the bottom</b>Browse everything in the full app</li></ul><button class="b pri" data-dk="hintok">Got it</button></div></div>`;
+const dkUI = () => `<div class="dkrail"><button class="dkrb" data-dk="loved"><span>${I.heart}</span>Loved it</button><button class="dkrb" data-dk="seen"><span>${I.check}</span>Seen it</button><button class="dkrb" data-dk="trailer"><span>${I.play}</span>Trailer</button><button class="dkrb" data-dk="info"><span>${I.info}</span>Details</button><button class="dkrb" data-dk="home" aria-label="Browse everything"><span>${I.grid}</span>Browse</button></div>`;
+const dkHint = () => `<div class="dkhint" id="dkhint"><div><h2 class="ph">Picks</h2><ul><li><b>Swipe up or down</b>Next or previous pick</li><li><b>Swipe right</b>Add it to your watchlist</li><li><b>Swipe left</b>Not interested. It won't be suggested again</li><li><b>Tap the poster</b>Play the trailer</li><li><b>Tap Browse, bottom right</b>Go to the full app</li></ul><button class="b pri" data-dk="hintok">Got it</button></div></div>`;
 function deck() {
   document.body.classList.add('decking'); window.scrollTo(0, 0);
   let el = $('#deck');
   if (!el) { el = document.createElement('div'); el.id = 'deck'; el.className = 'deck'; document.body.appendChild(el); el.addEventListener('wheel', e => { if (!sheet.hidden || Math.abs(e.deltaY) < 25 || Date.now() - wheelT < 650) return; wheelT = Date.now(); deckMove(e.deltaY > 0 ? 1 : -1); }, { passive: true }); }
-  el.innerHTML = `<div class="dkst" id="dkst"><div class="dkload">Finding your picks…</div></div><div class="dktop"><span class="dkh">${LOGO}Picks</span><button class="dkkind" data-dk="kind" aria-label="Switch between films, series or both">${kindName()}</button></div><div class="dkui">${dkUI()}</div><button class="dkbar" data-dk="home" aria-label="Browse everything" title="Browse everything">${I.grid}</button><div class="dkt" id="dkt" hidden></div>${S.deckHint ? '' : dkHint()}`;
+  el.innerHTML = `<div class="dkst" id="dkst"><div class="dkload">Finding your picks…</div></div><div class="dktop"><span class="dkh">${LOGO}Picks</span><button class="dkkind" data-dk="kind" aria-label="Switch between films, series or both">${kindName()}</button></div><div class="dkui">${dkUI()}</div><div class="dkt" id="dkt" hidden></div>${S.deckHint ? '' : dkHint()}`;
   deckGestures($('#dkst'));
   if (!DK || DK.kind !== S.kind) DK = newDK();
   const my = DK;
@@ -1027,7 +1027,7 @@ function renderDk(dir = 0) {
   if (dir < 0) { c.style.transform = 'translateY(-100%)'; requestAnimationFrame(() => requestAnimationFrame(() => { c.style.transition = 'transform .3s cubic-bezier(.2,.8,.2,1)'; c.style.transform = ''; })); }
   else if (dir === 0) { c.style.transform = 'scale(.94)'; c.style.opacity = '0'; requestAnimationFrame(() => requestAnimationFrame(() => { c.style.transition = 'transform .3s cubic-bezier(.2,.8,.2,1), opacity .25s'; c.style.transform = ''; c.style.opacity = ''; })); }
   SHOWN[e.it.key] = Date.now(); saveShown();
-  const nn = DK.list[DK.i + 2]; if (nn) { const im = new Image(); im.src = IMG + 'w780' + nn.it.p; }
+  const nn = DK.list[DK.i + 2]; if (nn) { const im = new Image(); im.src = IMG + 'original' + nn.it.p; }
 }
 function dkStamp(dx) {
   const c = curCard(); if (!c) return;
