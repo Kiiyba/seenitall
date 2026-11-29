@@ -347,9 +347,8 @@ async function computeRecs() {
   await Promise.all(seeds.map(async s => { try { (await recsFor(s)).forEach((it, i) => add(it, 1 + (20 - i) / 20, `Because you ${verb} ${s.t}.`, 1 + (20 - i) / 20)); } catch (e) {} }));
   await Promise.all(S.fav.slice(0, 8).map(async f => { try { (await personCredits(f.id, f.d)).slice(0, 20).forEach((it, i) => add(it, 1.6 - i / 40, `Because ${f.n} is one of your favourites.`, 5)); } catch (e) {} }));
   /* genres the user keeps rejecting count against a title */
-  const ng = {}; S.nope.forEach(k => { const it = S.items[k]; if (it && S.nopeWhy[k] === 'thing') (it.g || []).forEach(g => { ng[g] = (ng[g] || 0) + 1; }); });
   return [...tally.values()].filter(t => !S.seen.includes(t.it.key) && !S.nope.includes(t.it.key) && !isNever(t.it))
-    .map(t => { t.s -= (t.it.g || []).reduce((a, g) => a + (ng[g] >= 2 ? Math.min(ng[g], 6) * 0.08 : 0), 0); t.s += prefBoost(t.it) + .25 * Math.log10((t.it.vc || 0) + 1); return t; })
+    .map(t => { t.s -= avOf(t.it) * 1.2; t.s += prefBoost(t.it) + .25 * Math.log10((t.it.vc || 0) + 1); return t; })
     .sort((a, b) => b.s - a.s || b.it.r - a.it.r);
 }
 function genreAff() {
@@ -674,6 +673,34 @@ function tier(it) {
   if (it.k === 't') return v >= 500 && r >= 7.2 ? 3 : v >= 150 && r >= 7 ? 2 : v >= 50 && r >= 6.8 ? 1 : 0;
   return v >= 2000 && r >= 6.8 ? 3 : v >= 600 && r >= 6.6 ? 2 : v >= 150 && r >= 6.4 ? 1 : 0;
 }
+/* What you pass on: genres that keep turning up in what you hide, weighed against what you love and watch.
+   Hidden titles that look like sequels (part of a series) or are poorly rated count only lightly: they are
+   more likely "bad film" than "not my genre". A genre you lean away from is never ruled out, but only its
+   biggest, best-reviewed titles get through, and loving more of it brings it back up. */
+let AV = { v: -1, m: {} };
+function aversion() {
+  if (AV.v === ver) return AV.m;
+  const pos = {}, neg = {}, add = (o, it, w) => (it.g || []).forEach(g => { o[g] = (o[g] || 0) + w; });
+  S.loved.forEach(k => { const it = S.items[k]; if (it) add(pos, it, 2); });
+  S.seen.forEach(k => { if (S.loved.includes(k)) return; const it = S.items[k]; if (it) add(pos, it, .6); });
+  S.nope.forEach(k => {
+    const it = S.items[k]; if (!it) return;
+    const why = S.nopeWhy[k], c = MAP['col:' + k];
+    let w = why === 'thing' ? 1.5 : why ? .2 : 1;
+    if (!why && c && c.id) w = .3;
+    if (!why && it.r && it.r < 6.3) w = Math.min(w, .4);
+    add(neg, it, w);
+  });
+  const m = {}; Object.keys(neg).forEach(g => { const n = neg[g], p = pos[g] || 0; if (n >= 2) m[g] = n / (n + p + 1); });
+  AV = { v: ver, m }; return m;
+}
+const avOf = it => Math.max(0, ...(it.g || []).map(g => aversion()[g] || 0));
+function passes(it) {
+  const a = avOf(it);
+  if (a >= .5) return tier(it) === 3 && (it.r || 0) >= 7.5 && (it.vc || 0) >= (it.k === 't' ? 1000 : 5000);
+  if (a >= .3) return tier(it) === 3;
+  return true;
+}
 const fameScore = it => (it.r || 0) + .9 * Math.log10((it.vc || 0) + 1);
 const prefChanged = () => { S.top = null; DK = null; save(); };
 function applyLook() {
@@ -907,7 +934,9 @@ function you(sub) {
     listSwipe();
   } else if (p === 'taste') {
     const gchip = g => { const v = S.gpref[g.id] || 0; return `<button class="ch gp${v > 0 ? ' like' : v < 0 ? ' never' : ''}" data-gp="${g.id}">${v > 0 ? I.heart : v < 0 ? I.x : ''}${esc(g.n)}</button>`; };
+    const pass = Object.entries(aversion()).filter(e => e[1] >= .3 && GNAME[e[0]]).sort((a, b) => b[1] - a[1]);
     view.innerHTML = ypage('Taste', 'Shapes Picks, your top 10 and Home.', `
+     ${pass.length ? ycard('What you tend to pass on', 'Learned from what you hide. Picks still shows their biggest, best-reviewed titles, and loving a few brings them back up.', `<div class="chips wrap">${pass.map(([g, a]) => `<span class="ch pass" style="--a:${a.toFixed(2)}">${esc(GNAME[g])}</span>`).join('')}</div>`) : ''}
      ${ycard('Genres', 'Tap once for more, twice for never, three times to reset.', `<div class="chips wrap">${allGenres().map(gchip).join('')}</div>`)}
      ${ycard('Moods', '', `<div class="chips wrap">${MOODS.map(m => `<button class="ch" data-mood="${m[0]}" aria-pressed="${S.moods.includes(m[0])}">${m[1]}</button>`).join('')}</div>`)}
      ${ycard('Eras', '', `<div class="chips wrap">${ERAS.map(d => `<button class="ch" data-era="${d}" aria-pressed="${S.eras.includes(d)}">${d}s</button>`).join('')}</div>`)}
@@ -1040,10 +1069,10 @@ const newDK = () => ({ pools: { 3: [], 2: [], 1: [] }, list: [], i: 0, keys: new
 const poolSize = () => DK.pools[3].length + DK.pools[2].length;
 function dkAdd(it, why, pers, bonus) {
   if (!it || DK.keys.has(it.key) || !deckOk(it) || !freshPick(it)) return;
-  let t = tier(it); if (!t) return;
+  let t = tier(it); if (!t || !passes(it)) return;
   if ((bonus || 0) >= 2.5) t = 3; /* next films in a series you love skip the queue */
   DK.keys.add(it.key);
-  DK.pools[t].push({ it, why, s: fameScore(it) + prefBoost(it) + (pers ? 1.2 : 0) + (bonus || 0) + Math.random() * .8 });
+  DK.pools[t].push({ it, why, s: fameScore(it) + prefBoost(it) - avOf(it) * 1.5 + (pers ? 1.2 : 0) + (bonus || 0) + Math.random() * .8 });
 }
 function deal(n) {
   for (let k = 0; k < n; k++) {
@@ -1252,7 +1281,7 @@ function deckSwipe(kind) {
       ['seen', 'loved', 'watch', 'nope'].forEach(l => { S[l] = S[l].filter(x => x !== key); if (prev.includes(l)) S[l].push(key); });
       if (prev.length) S.items[key] = snap(e.it); else delete S.items[key];
       delete S.nopeWhy[key]; save(); DK.list.splice(DK.i, 0, e); renderDk(0);
-    }, kind === 'nope');
+    });
   }, 260);
 }
 let toastT = 0;
@@ -1300,7 +1329,7 @@ async function topTen() {
   keep.forEach(t => { if (!ITEMS[t.it.key]) ITEMS[t.it.key] = Object.assign({}, t.it); });
   if (keep.length >= 10) return keep.slice(0, 10);
   let cand = [];
-  const good = it => ok(it) && tier(it) >= 2 && !isNever(it) && !isWatch(it);
+  const good = it => ok(it) && tier(it) >= 2 && !isNever(it) && !isWatch(it) && passes(it);
   try { cand = (await recs()).slice(0, 100).filter(t => good(t.it)).map(t => ({ it: t.it, why: t.why, s: t.s * .6 + fameScore(t.it) + 1 })); } catch (e) {}
   if (cand.length < 20) {
     const [a, b, c] = await Promise.all([trending().catch(() => []), disc({ sort_by: 'popularity.desc', 'vote_count.gte': 2000, 'vote_average.gte': 7 }, 1, { sort_by: 'popularity.desc', 'vote_count.gte': 500, 'vote_average.gte': 7.5 }).catch(() => []), disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 6000 }, 1, { sort_by: 'vote_average.desc', 'vote_count.gte': 1500 }).catch(() => [])]);
