@@ -720,31 +720,53 @@ async function kwId(name) {
   const r = await api('/search/keyword', { query: name }); const hit = pick(r.results || [], name);
   if (hit) { MAP[k] = hit.id; saveMap(); return hit.id; } return null;
 }
-const kwDisc = async (id) => { if (!id) return []; return disc({ with_keywords: id, sort_by: 'popularity.desc', 'vote_count.gte': 300 }, 1, { with_keywords: id, sort_by: 'popularity.desc', 'vote_count.gte': 60 }); };
+const kwDisc = async (id, p = 1) => { if (!id) return []; return disc({ with_keywords: id, sort_by: 'popularity.desc', 'vote_count.gte': 300 }, p, { with_keywords: id, sort_by: 'popularity.desc', 'vote_count.gte': 60 }); };
+/* Every row has a loader that takes a page number; "See all" opens #row/<id> with the full list (and Load more when paged). */
 function rowDefs() {
   const R = [], add = (id, grp, t, sub, mk) => R.push({ id, grp, t, sub, mk });
+  const seeAll = id => `data-go="row/${encodeURIComponent(id)}"`;
+  const lz = (id, grp, t, sub, load, o = {}) => R.push({ id, grp, t, sub, load, paged: o.paged !== false, mk: sid => lazyShelf(t, sub, () => load(1), o.more || seeAll(id), o.min || 4, sid) });
   const loved = S.loved.map(k => S.items[k]).filter(Boolean).reverse(), aff = genreAff();
-  [0, 1, 2].forEach(i => { const s = loved[i]; if (s) add('because' + i, 'For you', 'Because you loved ' + s.t, 'From people who loved it too', id => lazyShelf('Because you loved ' + s.t, 'From people who loved it too', () => recsFor(s), '', 4, id)); });
-  [0, 1, 2].forEach(i => { const g = aff[i]; if (g != null && GNAME[g]) add('aff' + i, 'For you', GNAME[g], 'One of your most-watched genres', id => lazyShelf(GNAME[g], 'One of your most-watched genres', () => genreDisc(g), `data-gen="${g}"`, 4, id)); });
-  if (S.fav.length) add('fav', 'For you', 'From your favourite people', S.fav.slice(0, 3).map(f => f.n).join(', '), id => lazyShelf('From your favourite people', S.fav.slice(0, 3).map(f => f.n).join(', ') + (S.fav.length > 3 ? ' and more' : ''), async () => interleave(await Promise.all(S.fav.map(f => personCredits(f.id, f.d).catch(() => [])))), '', 2, id));
+  const trendP = p => api('/trending/' + (S.kind === 'm' ? 'movie' : S.kind === 't' ? 'tv' : 'all') + '/week', { page: p }).then(r => r.results.map(x => mk(x, S.kind || null)).filter(Boolean));
+  const recsP = (s, p) => api(`/${s.k === 't' ? 'tv' : 'movie'}/${s.id}/recommendations`, { page: p }).then(r => r.results.map(x => mk(x, x.media_type ? null : s.k)).filter(Boolean));
+  [0, 1, 2].forEach(i => { const s = loved[i]; if (s) lz('because' + i, 'For you', 'Because you loved ' + s.t, 'From people who loved it too', p => recsP(s, p)); });
+  [0, 1, 2].forEach(i => { const g = aff[i]; if (g != null && GNAME[g]) lz('aff' + i, 'For you', GNAME[g], 'One of your most-watched genres', p => genreDisc(g, p)); });
+  if (S.fav.length) lz('fav', 'For you', 'From your favourite people', S.fav.slice(0, 3).map(f => f.n).join(', ') + (S.fav.length > 3 ? ' and more' : ''), async () => interleave(await Promise.all(S.fav.map(f => personCredits(f.id, f.d).catch(() => [])))), { paged: false, min: 2 });
   ((S.auto && S.auto.rows) || []).forEach(a => {
-    const load = a.kind === 'gp' ? () => disc({ with_genres: `${a.a},${a.b}`, sort_by: 'popularity.desc', 'vote_count.gte': 300 }) : a.kind === 'dec' ? () => disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 800, 'primary_release_date.gte': a.d + '-01-01', 'primary_release_date.lte': (a.d + 9) + '-12-31' }) : () => kwDisc(a.kw);
-    add(a.id, 'For you', a.t, a.sub, id => lazyShelf(a.t, a.sub, load, '', 4, id));
+    const load = a.kind === 'gp' ? p => disc({ with_genres: `${a.a},${a.b}`, sort_by: 'popularity.desc', 'vote_count.gte': 300 }, p) : a.kind === 'dec' ? p => disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 800, 'primary_release_date.gte': a.d + '-01-01', 'primary_release_date.lte': (a.d + 9) + '-12-31' }, p) : p => kwDisc(a.kw, p);
+    lz(a.id, 'For you', a.t, a.sub, load);
   });
-  add('trending', 'Live', 'Trending this week', 'What everyone is watching right now', id => lazyShelf('Trending this week', 'What everyone is watching right now', trending, '', 4, id));
-  add('gems', 'Live', 'Hidden gems', 'Highly rated, not widely seen', id => lazyShelf('Hidden gems', 'Highly rated, not widely seen', () => disc({ sort_by: 'vote_average.desc', 'vote_average.gte': 7.3, 'vote_count.gte': 200, 'vote_count.lte': 1500 }), '', 4, id));
-  add('fresh', 'Live', 'New and acclaimed', 'Well reviewed from the last 12 months', id => lazyShelf('New and acclaimed', 'Well reviewed from the last 12 months', () => disc({ sort_by: 'popularity.desc', 'primary_release_date.gte': yearAgo, 'primary_release_date.lte': today, 'vote_average.gte': 7, 'vote_count.gte': 80 }), '', 4, id));
-  add('greats', 'Live', 'All-time greats you haven\'t seen', 'The most loved titles on TMDB', id => lazyShelf('All-time greats you haven\'t seen', 'The most loved titles on TMDB', () => Promise.all([1, 2].map(p => disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 8000 }, p, { sort_by: 'vote_average.desc', 'vote_count.gte': 3000 }))).then(a => a.flat()), '', 4, id));
-  add('popular', 'Live', 'Popular right now', 'Big, well-liked and everywhere', id => lazyShelf('Popular right now', 'Big, well-liked and everywhere', () => disc({ sort_by: 'popularity.desc', 'vote_count.gte': 1000, 'vote_average.gte': 6.8 }), '', 4, id));
-  if (hasSvc()) add('onsvc', 'Live', 'On your services', 'Acclaimed and ready to stream', id => lazyShelf('On your services', 'Acclaimed and ready to stream', () => disc(Object.assign({ sort_by: 'popularity.desc', 'vote_count.gte': 500, 'vote_average.gte': 7 }, svcP())), '', 4, id));
+  lz('trending', 'Live', 'Trending this week', 'What everyone is watching right now', trendP);
+  lz('gems', 'Live', 'Hidden gems', 'Highly rated, not widely seen', p => disc({ sort_by: 'vote_average.desc', 'vote_average.gte': 7.3, 'vote_count.gte': 200, 'vote_count.lte': 1500 }, p));
+  lz('fresh', 'Live', 'New and acclaimed', 'Well reviewed from the last 12 months', p => disc({ sort_by: 'popularity.desc', 'primary_release_date.gte': yearAgo, 'primary_release_date.lte': today, 'vote_average.gte': 7, 'vote_count.gte': 80 }, p));
+  lz('greats', 'Live', 'All-time greats you haven\'t seen', 'The most loved titles on TMDB', p => disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 8000 }, p, { sort_by: 'vote_average.desc', 'vote_count.gte': 3000 }));
+  lz('popular', 'Live', 'Popular right now', 'Big, well-liked and everywhere', p => disc({ sort_by: 'popularity.desc', 'vote_count.gte': 1000, 'vote_average.gte': 6.8 }, p));
+  if (hasSvc()) lz('onsvc', 'Live', 'On your services', 'Acclaimed and ready to stream', p => disc(Object.assign({ sort_by: 'popularity.desc', 'vote_count.gte': 500, 'vote_average.gte': 7 }, svcP()), p));
   SH.forEach(s => add('cur:' + s[0], 'Themes', s[1], s[2], id => curShelf(s[1], s[2], CUR.filter(s[3]), `data-cat="${s[0]}"`, 4, id)));
   const gs = new Map(); [...GENRES.m, ...GENRES.t].forEach(g => { if (![10763, 10764, 10766, 10767].includes(g.id) && !gs.has(g.name)) gs.set(g.name, g.id); });
-  [...gs].sort((a, b) => a[0].localeCompare(b[0])).forEach(([n, g]) => add('g:' + g, 'Genres', 'Best of ' + n, 'Popular and well rated', id => lazyShelf('Best of ' + n, 'Popular and well rated', () => genreDisc(g), `data-gen="${g}"`, 4, id)));
-  KWROWS.forEach(([q, t, sub]) => add('kw:' + q, 'Topics', t, sub, id => lazyShelf(t, sub, async () => kwDisc(await kwId(q)), '', 4, id)));
-  if (S.kind !== 't') FR.forEach(f => add('fr:' + f[0], 'Studios and franchises', f[1], f[2], id => lazyShelf(f[1], f[2], () => frItems(f), `data-fr="${f[0]}"`, 2, id)));
-  ERAS.slice(1).forEach(d => add('dec:' + d, 'Decades', 'Best of the ' + d + 's', 'The most loved titles from the decade', id => lazyShelf('Best of the ' + d + 's', 'The most loved titles from the decade', () => disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 1000, 'primary_release_date.gte': d + '-01-01', 'primary_release_date.lte': (d + 9) + '-12-31' }), '', 4, id)));
-  Object.keys(REGC).forEach(r => add('reg:' + r, 'Regions', 'Acclaimed: ' + r, 'Popular and well rated', id => lazyShelf('Acclaimed: ' + r, 'Popular and well rated', () => disc({ with_origin_country: REGC[r], sort_by: 'popularity.desc', 'vote_count.gte': 300, 'vote_average.gte': 7 }), '', 4, id)));
+  [...gs].sort((a, b) => a[0].localeCompare(b[0])).forEach(([n, g]) => lz('g:' + g, 'Genres', 'Best of ' + n, 'Popular and well rated', p => genreDisc(g, p)));
+  KWROWS.forEach(([q, t, sub]) => lz('kw:' + q, 'Topics', t, sub, async p => kwDisc(await kwId(q), p)));
+  if (S.kind !== 't') FR.forEach(f => lz('fr:' + f[0], 'Studios and franchises', f[1], f[2], () => frItems(f), { paged: false, min: 2 }));
+  ERAS.slice(1).forEach(d => lz('dec:' + d, 'Decades', 'Best of the ' + d + 's', 'The most loved titles from the decade', p => disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 1000, 'primary_release_date.gte': d + '-01-01', 'primary_release_date.lte': (d + 9) + '-12-31' }, p)));
+  Object.keys(REGC).forEach(r => lz('reg:' + r, 'Regions', 'Acclaimed: ' + r, 'Popular and well rated', p => disc({ with_origin_country: REGC[r], sort_by: 'popularity.desc', 'vote_count.gte': 300, 'vote_average.gte': 7 }, p)));
   return R;
+}
+/* the full list behind a row's "See all" */
+let RP = null;
+function rowPage(id) {
+  const d = rowDefs().find(x => x.id === id);
+  if (!d || !d.load) { location.hash = 'home'; return; }
+  RP = { d, page: 1, items: [], keys: new Set() };
+  view.innerHTML = `<div class="pad ypage"><a class="yback" href="#home">${I.l}Home</a><h1 class="ttl">${esc(d.t)}</h1>${d.sub ? `<p class="meta ysub">${esc(d.sub)}</p>` : ''}<div class="grid rpg" id="rpg">${skel(9)}</div><div class="more" id="rpm"></div></div>`;
+  rowMore();
+}
+async function rowMore() {
+  const my = RP; let list = [];
+  try { list = visible(await my.d.load(my.page)); } catch (e) { const g = $('#rpg'); if (g && RP === my) g.innerHTML = errBox(e); return; }
+  if (RP !== my || !$('#rpg')) return;
+  const fresh = list.filter(it => !my.keys.has(it.key)); fresh.forEach(it => my.keys.add(it.key)); my.items.push(...fresh);
+  $('#rpg').innerHTML = my.items.length ? my.items.map(card).join('') : '<div class="empty">Nothing to show here right now.</div>';
+  $('#rpm').innerHTML = my.d.paged && fresh.length >= 6 && my.page < 25 ? '<button class="b" data-rpmore>Load more</button>' : '';
 }
 let SHOWN_ROWS = [];
 /* Each row is a banner: shuffle swaps it for a row you don't have, the eye folds it away (header stays),
@@ -1391,17 +1413,17 @@ let last = '', lastKey = '', ready = Promise.resolve();
 async function route(force) {
   if (!S.token) { last = 'setup'; setTabs(''); return setup(); }
   let v = (location.hash || '#home').slice(1); if (v === 'library') v = 'you'; if (v === 'edithome') v = 'home';
-  const [base, sub] = v.split('/');
-  let r = ['home', 'discover', 'browse', 'foryou', 'you', 'picks', 'welcome'].includes(base) ? base : 'home';
+  const [base, sub0] = v.split('/'); const sub = sub0 ? decodeURIComponent(sub0) : sub0;
+  let r = ['home', 'discover', 'browse', 'foryou', 'you', 'picks', 'welcome', 'row'].includes(base) ? base : 'home';
   if (needsSetup() && r !== 'you') r = 'welcome';
   if (r !== 'welcome') document.body.classList.remove('onb');
-  const rk = r + '/' + (r === 'you' ? sub || '' : '');
+  const rk = r + '/' + (r === 'you' || r === 'row' ? sub || '' : '');
   if (rk === lastKey && !force) return;
-  const y = rk === lastKey ? window.scrollY : 0; if (rk !== lastKey) YSHOW = 40; last = r; lastKey = rk; setTabs(r);
+  const y = rk === lastKey ? window.scrollY : 0; if (rk !== lastKey) YSHOW = 40; last = r; lastKey = rk; setTabs(r === 'row' ? 'home' : r);
   if (r !== 'picks') { const dk = $('#deck'); if (dk) dk.remove(); document.body.classList.remove('decking'); }
   try { await ready; } catch (e) { if (e.auth) { S.token = ''; save(); return setup('TMDB rejected the saved token. Paste a new one.'); } view.innerHTML = `<div class="pad">${errBox(e)}</div>`; ready = loadGenres(); return; }
   LOAD.clear(); io.disconnect();
-  ({ home, discover, browse, foryou, you: () => you(sub || ''), picks: deck, welcome: onboard })[r]();
+  ({ home, discover, browse, foryou, you: () => you(sub || ''), row: () => rowPage(sub), picks: deck, welcome: onboard })[r]();
   window.scrollTo(0, y);
 }
 function setTabs(r) { document.querySelectorAll('#tabs a').forEach(a => { if (a.dataset.tab === r) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }); }
@@ -1425,6 +1447,7 @@ document.addEventListener('click', e => {
   if (ds.close !== undefined) return closeD();
   if (ds.dk) return deckAct(ds.dk);
   if (ds.go) { location.hash = ds.go; return; }
+  if (ds.rpmore !== undefined) { if (RP) { RP.page++; t.disabled = true; t.textContent = 'Loading…'; rowMore(); } return; }
   if (ds.unhide) {
     if (S.nope.includes(ds.unhide) && ITEMS[ds.unhide]) toggle('nope', ds.unhide);
     if (!sheet.hidden) { dirty = true; sheetLists(ds.unhide); return; }
