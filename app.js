@@ -362,7 +362,7 @@ function home() {
     fav: () => S.fav.length ? lazyShelf('From your favourite people', S.fav.slice(0, 3).map(f => f.n).join(', ') + (S.fav.length > 3 ? ' and more' : ''), async () => interleave(await Promise.all(S.fav.map(f => personCredits(f.id, f.d).catch(() => [])))), '', 2) : ''
   };
   let h = `<section class="hero" id="hero"><div class="sk" style="grid-area:p"></div><div class="hh"><span class="eyb">Tonight's picks</span><h1>Finding something…</h1></div></section>`;
-  h += `<section class="sh" id="morepicks" hidden>${head('', 'More picks for tonight', 'Or swipe through them all, full screen', 'data-go="picks"')}<div class="row" tabindex="0"></div></section>`;
+  h += `<section class="sh" id="morepicks" hidden>${head('', 'The rest of tonight\'s top 10', 'Your best picks, saved and refreshed every day', 'data-go="picks"')}<div class="row" tabindex="0"></div></section>`;
   h += lazyShelf('Trending this week', 'What everyone is watching right now', trending);
   SH.forEach((s, i) => {
     if (i === 1 && loved[0]) h += because(loved[0]);
@@ -383,18 +383,16 @@ function home() {
 async function fillHero() {
   const el = $('#hero'); if (!el) return;
   let list = [];
-  try { list = (await recs()).map(t => t); } catch (e) {}
-  list = list.filter(t => kindOk(t.it) && !isSeen(t.it) && !isNope(t.it));
-  if (list.length < 8) { try { const tr = visible(await trending()).filter(it => !list.some(t => t.it.key === it.key)).map(it => ({ it, why: 'Trending this week.' })); list = list.concat(tr); } catch (e) { if (e.auth) return authFail(); } }
+  try { list = await topTen(); } catch (e) { if (e.auth) return authFail(); }
   if (!$('#hero')) return;
   if (!list.length) { el.remove(); return; }
   const { it, why } = list[0];
   const more = $('#morepicks');
-  if (more && list.length > 3) { more.hidden = false; more.querySelector('.row').innerHTML = list.slice(1, 13).map(t => card(t.it)).join(''); }
+  if (more && list.length > 1) { more.hidden = false; more.querySelector('.row').innerHTML = list.slice(1, 10).map((t, i) => card(t.it).replace('<button class="cd"', `<button class="cd" data-rank="${i + 2}"`)).join(''); }
   const meta = [it.y, it.k === 't' ? 'Series' : '', it.r ? 'TMDB ' + it.r.toFixed(1) : ''].filter(Boolean).join(' · ');
   el.className = 'hero' + (it.b ? ' hbg' : '');
   if (it.b) el.style.setProperty('--img', `url("${IMG}w780${it.b}")`);
-  el.innerHTML = `<button data-open="${esc(it.key)}" aria-label="${esc(it.t)}">${poster(it)}</button><div class="hh"><span class="eyb">Tonight's picks</span><h1>${esc(it.t)}</h1><p class="meta">${esc(meta)}</p></div><div class="hb"><p class="log ov">${esc(it.ov || '')}</p><p class="meta" style="margin:-6px 0 14px">${esc(why || '')}</p><div class="btns"><button class="b pri" data-open="${esc(it.key)}">Details</button><button class="b" data-act="watch" data-id="${esc(it.key)}" aria-pressed="${isWatch(it)}">${I.plus}Watchlist</button><button class="b" data-act="nope" data-id="${esc(it.key)}">${I.x}Not interested</button><a class="b" href="#picks">${I.cards}Swipe picks</a></div></div>`;
+  el.innerHTML = `<button data-open="${esc(it.key)}" aria-label="${esc(it.t)}">${poster(it)}</button><div class="hh"><span class="eyb">Tonight's picks · #1</span><h1>${esc(it.t)}</h1><p class="meta">${esc(meta)}</p></div><div class="hb"><p class="log ov">${esc(it.ov || '')}</p><p class="meta" style="margin:-6px 0 14px">${esc(why || '')}</p><div class="btns"><button class="b pri" data-open="${esc(it.key)}">Details</button><button class="b" data-act="watch" data-id="${esc(it.key)}" aria-pressed="${isWatch(it)}">${I.plus}Watchlist</button><button class="b" data-act="nope" data-id="${esc(it.key)}">${I.x}Not interested</button><a class="b" href="#picks">${I.cards}Open Picks</a></div></div>`;
 }
 
 function browse() {
@@ -508,7 +506,7 @@ function library() {
   <div class="qa"><h3>Settings</h3>
    <div class="fg"><span>Region</span><select id="reg" aria-label="Region for where-to-watch">${[['GB','United Kingdom'],['IE','Ireland'],['US','United States'],['CA','Canada'],['AU','Australia'],['NZ','New Zealand'],['FR','France'],['DE','Germany'],['ES','Spain'],['IT','Italy'],['NL','Netherlands'],['JP','Japan'],['KR','South Korea'],['IN','India']].map(r => `<option value="${r[0]}"${S.region === r[0] ? ' selected' : ''}>${r[1]}</option>`).join('')}</select></div>
    <p class="meta">Region decides which streaming services are shown under "Where to watch".</p>
-   <div class="fg" style="margin-top:10px"><span>Open on</span><select id="start" aria-label="Screen the app opens on"><option value="picks"${S.start !== 'home' ? ' selected' : ''}>Tonight's picks (swipe)</option><option value="home"${S.start === 'home' ? ' selected' : ''}>Home</option></select></div>
+   <div class="fg" style="margin-top:10px"><span>Open on</span><select id="start" aria-label="Screen the app opens on"><option value="picks"${S.start !== 'home' ? ' selected' : ''}>Picks (swipe)</option><option value="home"${S.start === 'home' ? ' selected' : ''}>Home</option></select></div>
    <div class="btns" style="margin-top:10px"><button class="b" data-tok>Change TMDB token</button><button class="b" data-wipe>Clear all my data</button></div><p class="meta" id="setmsg"></p></div>
   <p class="foot">This product uses the TMDB API but is not endorsed or certified by TMDB. Film and TV data and images from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. Streaming availability from JustWatch.<br>Your lists are stored only on this device.</p></div>`;
   const qa = $('#qa'); qa.addEventListener('input', debounce(() => qaList(qa.value), 300)); qaList('');
@@ -685,79 +683,125 @@ async function openP(id, name, push = true) {
   } catch (e) { if (curP && curP.id == id) panel.insertAdjacentHTML('beforeend', errBox(e)); }
 }
 
-/* ---------- Tonight's picks: full-screen swipe deck ----------
-   up/down = next/previous, right = watchlist, left = not interested, tap = trailer */
+/* ---------- Picks: full-screen swipe deck ----------
+   up/down = next/previous, right = watchlist, left = not interested, tap = trailer.
+   The feed mixes many sources at random pages, so it never runs out and never repeats the same order.
+   Anything shown here stays out of the deck for an hour (SHOWN, kept in its own storage key). */
+const SKEY = 'seenitall.shown', HOUR = 3600e3;
+let SHOWN = {}; try { SHOWN = JSON.parse(localStorage.getItem(SKEY)) || {}; } catch (e) {}
+let shownT = 0;
+const flushShown = () => { clearTimeout(shownT); shownT = 0; const cut = Date.now() - 7 * 864e5; for (const k in SHOWN) if (SHOWN[k] < cut) delete SHOWN[k]; try { localStorage.setItem(SKEY, JSON.stringify(SHOWN)); } catch (e) {} };
+const saveShown = () => { if (!shownT) shownT = setTimeout(flushShown, 400); }; /* throttled, so fast swiping still saves */
+addEventListener('pagehide', flushShown); document.addEventListener('visibilitychange', () => { if (document.hidden) flushShown(); });
+const freshPick = it => !SHOWN[it.key] || Date.now() - SHOWN[it.key] > HOUR;
+const rnd = n => 1 + Math.floor(Math.random() * n);
+const pickOne = a => a[Math.floor(Math.random() * a.length)];
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 let DK = null, wheelT = 0;
 const deckOk = it => it && it.t && it.p && kindOk(it) && !isSeen(it) && !isNope(it) && !isWatch(it);
 const kindName = () => S.kind === 'm' ? 'Films' : S.kind === 't' ? 'Series' : 'Films & series';
-function dkAdd(it, why) { if (!it || DK.keys.has(it.key) || !deckOk(it)) return; DK.keys.add(it.key); DK.list.push({ it, why }); }
+function dkAdd(it, why) { if (!it || DK.keys.has(it.key) || !deckOk(it) || !freshPick(it)) return; DK.keys.add(it.key); DK.list.push({ it, why }); }
+function deckSources() {
+  const tag = w => l => l.map(it => [it, w]);
+  const src = [
+    () => disc({ sort_by: 'popularity.desc', 'vote_count.gte': 400, 'vote_average.gte': 6.8 }, rnd(25)).then(tag('Popular and well rated.')),
+    () => disc({ sort_by: 'vote_average.desc', 'vote_average.gte': 7.3, 'vote_count.gte': 200, 'vote_count.lte': 1500 }, rnd(15)).then(tag('A hidden gem: highly rated, not widely seen.')),
+    () => disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 3000 }, rnd(12), { sort_by: 'vote_average.desc', 'vote_count.gte': 1200 }).then(tag('One of the all-time greats.')),
+    () => { const d = pickOne([1960, 1970, 1980, 1990, 2000, 2010, 2020]); return disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 500, 'primary_release_date.gte': d + '-01-01', 'primary_release_date.lte': (d + 9) + '-12-31' }, rnd(4)).then(tag(`A standout from the ${d}s.`)); },
+    () => { const r = pickOne(Object.keys(REGC)); return disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 150, with_origin_country: REGC[r] }, rnd(5)).then(tag(`Acclaimed in ${r}.`)); },
+    () => api('/trending/' + (S.kind === 'm' ? 'movie' : S.kind === 't' ? 'tv' : 'all') + '/day', { page: rnd(5) }).then(r => r.results.map(x => mk(x, S.kind || null)).filter(Boolean)).then(tag('Trending today.')),
+    () => Promise.all(shuffle(CUR.filter(c => !S.kind || c.k === S.kind)).slice(0, 8).map(c => resolveCur(c).then(it => it ? [it, `Hand-picked for our ${(SH.find(s => s[3](c)) || ['', 'favourites'])[1]} shelf.`] : null).catch(() => null))).then(a => a.filter(Boolean))
+  ];
+  const aff = genreAff();
+  if (aff.length) { const f = () => { const g = pickOne(aff); return genreDisc(g, rnd(8)).then(tag(`More ${GNAME[g]}, one of your most-watched genres.`)); }; src.push(f, f); }
+  const seeds = S.loved.length ? S.loved : S.seen;
+  if (seeds.length) { const f = () => { const s = S.items[pickOne(seeds)]; return s ? recsFor(s).then(tag(`Because you ${S.loved.includes(s.key) ? 'loved' : 'watched'} ${s.t}.`)) : Promise.resolve([]); }; src.push(f, f); }
+  return src;
+}
 function deckFill() {
   const my = DK;
   return my.fillP || (my.fillP = (async () => {
     let r = []; try { r = await recs(); } catch (e) {}
-    r.slice(0, 40).forEach(t => dkAdd(t.it, t.why));
-    try { (await trending()).forEach(it => dkAdd(it, 'Trending this week.')); } catch (e) { if (e.auth) authFail(); }
-    if (my.list.length < 15) await deckMore();
+    /* best personal picks first, but shuffled in small groups so the order differs every time */
+    const top = r.slice(0, 36);
+    for (let i = 0; i < top.length; i += 6) shuffle(top.slice(i, i + 6)).forEach(t => dkAdd(t.it, t.why));
+    try { shuffle(await trending()).forEach(it => dkAdd(it, 'Trending this week.')); } catch (e) { if (e.auth) authFail(); }
+    if (my.list.length < 20) await deckMore();
   })());
 }
 async function deckMore() {
-  const my = DK; if (!my || my.busy || my.page >= 40) return;
-  my.busy = true; my.page++;
+  const my = DK; if (!my || my.busy) return;
+  my.busy = true;
   try {
-    const [a, b] = await Promise.all([
-      disc({ sort_by: 'popularity.desc', 'vote_count.gte': 400, 'vote_average.gte': 6.8 }, my.page).catch(() => []),
-      disc({ sort_by: 'vote_average.desc', 'vote_average.gte': 7.3, 'vote_count.gte': 200, 'vote_count.lte': 1500 }, my.page).catch(() => [])
-    ]);
-    if (DK === my) interleave([a.map(it => [it, 'Popular and well rated.']), b.map(it => [it, 'A hidden gem: highly rated, not widely seen.'])]).forEach(([it, w]) => dkAdd(it, w));
+    for (let tries = 0; tries < 5; tries++) {
+      const res = await Promise.all(shuffle(deckSources()).slice(0, 3).map(f => f().catch(() => [])));
+      if (DK !== my) return;
+      const before = my.list.length;
+      shuffle(interleave(res)).forEach(([it, w]) => dkAdd(it, w));
+      if (my.list.length - before >= 8) break;
+    }
   } finally { my.busy = false; }
 }
-function dkCard(e) {
+function dkCard(e, cls) {
   const it = e.it, meta = [it.y, it.k === 't' ? 'Series' : 'Film', ...(it.g || []).slice(0, 2).map(g => GNAME[g]).filter(Boolean), it.r ? '★ ' + it.r.toFixed(1) : ''].filter(Boolean).join(' · ');
-  return `<div class="dkcard"><div class="dkbg" style="background-image:url('${IMG}w342${esc(it.p)}')"></div><img class="dkpo" src="${IMG}w780${esc(it.p)}" alt="" draggable="false"><span class="dks w">Watchlist</span><span class="dks n">Not for me</span><div class="dkplay">${I.play}</div><div class="dkinfo"><span class="dkwhy">${esc(e.why || '')}</span><h2>${esc(it.t)}</h2><p class="meta">${esc(meta)}</p>${it.ov ? `<p class="dkov">${esc(it.ov)}</p>` : ''}</div></div>`;
+  return `<div class="dkcard ${cls}"><div class="dkbg" style="background-image:url('${IMG}w342${esc(it.p)}')"></div><img class="dkpo" src="${IMG}w780${esc(it.p)}" alt="" draggable="false"><span class="dks w">Watchlist</span><span class="dks n">Not for me</span><div class="dkplay">${I.play}</div><div class="dkinfo">${e.why ? `<span class="dkwhy">${esc(e.why)}</span>` : ''}<h2>${esc(it.t)}</h2><p class="meta">${esc(meta)}</p>${it.ov ? `<p class="dkov">${esc(it.ov)}</p>` : ''}</div></div>`;
 }
-const dkUI = () => `<div class="dkrail"><button class="dkrb" data-dk="loved"><span>${I.heart}</span>Loved it</button><button class="dkrb" data-dk="seen"><span>${I.check}</span>Seen it</button><button class="dkrb" data-dk="trailer"><span>${I.play}</span>Trailer</button><button class="dkrb" data-dk="info"><span>${I.info}</span>Details</button></div><div class="dkact"><button class="dkab n" data-dk="nope"><span>${I.x}</span>Not interested</button><button class="dkab w" data-dk="watch"><span>${I.plus}</span>Watchlist</button></div>`;
-const dkHint = () => `<div class="dkhint" id="dkhint"><div><h2 class="ph">Tonight's picks</h2><ul><li><b>Swipe up or down</b>Next or previous pick</li><li><b>Swipe right</b>Add it to your watchlist</li><li><b>Swipe left</b>Not interested. It won't be suggested again</li><li><b>Tap the poster</b>Play the trailer</li><li><b>Tap "Browse everything"</b>Go to the full app</li></ul><button class="b pri" data-dk="hintok">Got it</button></div></div>`;
+const dkUI = () => `<div class="dkrail"><button class="dkrb" data-dk="loved"><span>${I.heart}</span>Loved it</button><button class="dkrb" data-dk="seen"><span>${I.check}</span>Seen it</button><button class="dkrb" data-dk="trailer"><span>${I.play}</span>Trailer</button><button class="dkrb" data-dk="info"><span>${I.info}</span>Details</button></div>`;
+const dkHint = () => `<div class="dkhint" id="dkhint"><div><h2 class="ph">Picks</h2><ul><li><b>Swipe up or down</b>Next or previous pick</li><li><b>Swipe right</b>Add it to your watchlist</li><li><b>Swipe left</b>Not interested. It won't be suggested again</li><li><b>Tap the poster</b>Play the trailer</li><li><b>Tap "Browse everything"</b>Go to the full app</li></ul><button class="b pri" data-dk="hintok">Got it</button></div></div>`;
 function deck() {
   document.body.classList.add('decking'); window.scrollTo(0, 0);
   let el = $('#deck');
   if (!el) { el = document.createElement('div'); el.id = 'deck'; el.className = 'deck'; document.body.appendChild(el); el.addEventListener('wheel', e => { if (!sheet.hidden || Math.abs(e.deltaY) < 25 || Date.now() - wheelT < 650) return; wheelT = Date.now(); deckMove(e.deltaY > 0 ? 1 : -1); }, { passive: true }); }
-  el.innerHTML = `<div class="dkst" id="dkst"><div class="dkload">Finding tonight's picks…</div></div><div class="dktop"><span class="dkh">${LOGO}Tonight's picks</span><button class="dkkind" data-dk="kind" aria-label="Switch between films, series or both">${kindName()}</button></div><div class="dkui">${dkUI()}</div><button class="dkbar" data-dk="home">${I.grid}Browse everything</button><div class="dkt" id="dkt" hidden></div>${S.deckHint ? '' : dkHint()}`;
+  el.innerHTML = `<div class="dkst" id="dkst"><div class="dkload">Finding your picks…</div></div><div class="dktop"><span class="dkh">${LOGO}Picks</span><button class="dkkind" data-dk="kind" aria-label="Switch between films, series or both">${kindName()}</button></div><div class="dkui">${dkUI()}</div><button class="dkbar" data-dk="home">${I.grid}Browse everything</button><div class="dkt" id="dkt" hidden></div>${S.deckHint ? '' : dkHint()}`;
   deckGestures($('#dkst'));
-  if (!DK || DK.kind !== S.kind) DK = { list: [], i: 0, page: 0, keys: new Set(), kind: S.kind };
+  if (!DK || DK.kind !== S.kind) DK = { list: [], i: 0, keys: new Set(), kind: S.kind };
   const my = DK;
   deckFill().then(() => { if (DK === my && last === 'picks') renderDk(0); });
 }
+const curCard = () => $('#dkst .dkcard.cur'), nxCard = () => $('#dkst .dkcard.nx');
+/* dir: 1 = came from below (already promoted from behind), -1 = slides in from above, 0 = fade in */
 function renderDk(dir = 0) {
   const st = $('#dkst'); if (!st || !DK) return;
   while (DK.i < DK.list.length && !deckOk(DK.list[DK.i].it)) DK.list.splice(DK.i, 1);
-  if (DK.i >= DK.list.length - 5 && !DK.busy) { const my = DK; deckMore().then(() => { if (DK === my && last === 'picks' && !st.querySelector('.dkcard')) renderDk(0); }); }
-  const e = DK.list[DK.i];
-  if (!e) { st.innerHTML = DK.busy ? '<div class="dkload">Finding more picks…</div>' : '<div class="dkload"><p>That\'s everything for tonight.</p><button class="b pri" data-dk="home">Browse everything</button></div>'; return; }
-  st.innerHTML = dkCard(e);
-  const c = st.firstElementChild;
-  c.style.transform = dir ? `translateY(${dir > 0 ? 100 : -100}%)` : 'scale(.96)'; if (!dir) c.style.opacity = '0';
-  requestAnimationFrame(() => requestAnimationFrame(() => { c.style.transition = 'transform .25s ease-out, opacity .2s'; c.style.transform = ''; c.style.opacity = ''; }));
-  const nx = DK.list[DK.i + 1]; if (nx) { const im = new Image(); im.src = IMG + 'w780' + nx.it.p; }
+  let j = DK.i + 1; while (j < DK.list.length && !deckOk(DK.list[j].it)) DK.list.splice(j, 1);
+  if (DK.i >= DK.list.length - 6 && !DK.busy) { const my = DK; deckMore().then(() => { if (DK !== my || last !== 'picks') return; if (!curCard()) renderDk(0); else if (!nxCard() && DK.list[DK.i + 1]) curCard().insertAdjacentHTML('beforebegin', dkCard(DK.list[DK.i + 1], 'nx')); }); }
+  const e = DK.list[DK.i], n = DK.list[DK.i + 1];
+  if (!e) { st.innerHTML = DK.busy ? '<div class="dkload">Finding more picks…</div>' : '<div class="dkload"><p>You\'ve seen every pick for now. More appear as the hour passes.</p><button class="b pri" data-dk="home">Browse everything</button></div>'; return; }
+  st.innerHTML = (n ? dkCard(n, 'nx') : '') + dkCard(e, 'cur');
+  const c = curCard();
+  if (dir < 0) { c.style.transform = 'translateY(-100%)'; requestAnimationFrame(() => requestAnimationFrame(() => { c.style.transition = 'transform .3s cubic-bezier(.2,.8,.2,1)'; c.style.transform = ''; })); }
+  else if (dir === 0) { c.style.transform = 'scale(.94)'; c.style.opacity = '0'; requestAnimationFrame(() => requestAnimationFrame(() => { c.style.transition = 'transform .3s cubic-bezier(.2,.8,.2,1), opacity .25s'; c.style.transform = ''; c.style.opacity = ''; })); }
+  SHOWN[e.it.key] = Date.now(); saveShown();
+  const nn = DK.list[DK.i + 2]; if (nn) { const im = new Image(); im.src = IMG + 'w780' + nn.it.p; }
 }
 function dkStamp(dx) {
-  const c = $('#dkst .dkcard'); if (!c) return;
-  c.querySelector('.dks.w').style.opacity = Math.max(0, Math.min(1, dx / 110));
-  c.querySelector('.dks.n').style.opacity = Math.max(0, Math.min(1, -dx / 110));
+  const c = curCard(); if (!c) return;
+  const w = Math.max(0, Math.min(1, dx / 110)), n = Math.max(0, Math.min(1, -dx / 110));
+  const sw = c.querySelector('.dks.w'), sn = c.querySelector('.dks.n');
+  sw.style.opacity = w; sw.style.transform = `rotate(-12deg) scale(${.7 + .3 * w})`;
+  sn.style.opacity = n; sn.style.transform = `rotate(12deg) scale(${.7 + .3 * n})`;
+}
+/* the card waiting behind grows forward as the top card moves away */
+function dkLift(p, anim) {
+  const n = nxCard(); if (!n) return;
+  p = Math.max(0, Math.min(1, p));
+  n.style.transition = anim ? 'transform .25s ease-out, filter .25s ease-out' : 'none';
+  n.style.transform = `scale(${.9 + .1 * p})`; n.style.filter = `brightness(${.45 + .55 * p})`;
 }
 function deckGestures(st) {
   let sx = 0, sy = 0, dx = 0, dy = 0, ax = null, t0 = 0, c = null, pid = null;
   st.addEventListener('pointerdown', e => {
-    if ((DK && DK.anim) || e.button > 0 || !e.target.closest('.dkcard') || e.target.closest('.dktr')) return;
+    if ((DK && DK.anim) || e.button > 0 || !e.target.closest('.dkcard.cur') || e.target.closest('.dktr')) return;
     if (e.pointerType === 'touch' && e.clientX < 22) return; /* leave the edge for the phone's own back gesture */
     pid = e.pointerId; sx = e.clientX; sy = e.clientY; dx = dy = 0; ax = null; t0 = Date.now();
-    c = st.querySelector('.dkcard'); c.style.transition = 'none'; st.setPointerCapture(pid);
+    c = curCard(); c.style.transition = 'none'; st.setPointerCapture(pid);
   });
   st.addEventListener('pointermove', e => {
     if (e.pointerId !== pid || !c) return;
     dx = e.clientX - sx; dy = e.clientY - sy;
     if (!ax && Math.hypot(dx, dy) > 10) ax = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
-    if (ax === 'x') { c.style.transform = `translateX(${dx}px) rotate(${dx / 25}deg)`; dkStamp(dx); }
-    else if (ax === 'y') c.style.transform = `translateY(${dy}px)`;
+    if (ax === 'x') { c.style.transform = `translateX(${dx}px) rotate(${dx / 22}deg)`; dkStamp(dx); dkLift(Math.abs(dx) / (st.clientWidth * .6)); }
+    else if (ax === 'y') { c.style.transform = dy < 0 ? `translateY(${dy}px) scale(${1 - Math.min(.06, -dy / 4000)})` : `translateY(${dy * .4}px)`; if (dy < 0) dkLift(-dy / (st.clientHeight * .5)); }
   });
   const end = (e, cancel) => {
     if (e.pointerId !== pid || !c) return; pid = null;
@@ -765,41 +809,45 @@ function deckGestures(st) {
     if (!ax) { if (!cancel && dt < 450) deckAct('trailer'); return; }
     if (!cancel && ax === 'x' && (Math.abs(dx) > W * .28 || Math.abs(dx) / dt > .6)) return deckSwipe(dx > 0 ? 'watch' : 'nope');
     if (!cancel && ax === 'y' && (Math.abs(dy) > H * .14 || Math.abs(dy) / dt > .5)) return deckMove(dy < 0 ? 1 : -1);
-    card.style.transition = 'transform .2s'; card.style.transform = ''; dkStamp(0);
+    card.style.transition = 'transform .3s cubic-bezier(.2,.8,.2,1)'; card.style.transform = ''; dkStamp(0); dkLift(0, true);
   };
   st.addEventListener('pointerup', e => end(e, false));
   st.addEventListener('pointercancel', e => end(e, true));
 }
 function deckMove(dir) {
-  const st = $('#dkst'), c = st && st.querySelector('.dkcard'); if (!c || !DK || DK.anim) return;
-  if (dir < 0 && DK.i === 0) { c.style.transition = 'transform .2s'; c.style.transform = ''; return; }
-  DK.anim = true; c.style.transition = 'transform .2s ease-in'; c.style.transform = `translateY(${dir > 0 ? -100 : 100}%)`;
-  setTimeout(() => { DK.anim = false; DK.i = Math.max(0, DK.i + dir); renderDk(dir); }, 200);
+  const c = curCard(); if (!c || !DK || DK.anim) return;
+  if (dir < 0 && DK.i === 0) { c.style.transition = 'transform .25s'; c.style.transform = ''; return; }
+  DK.anim = true;
+  c.style.transition = 'transform .24s ease-in, opacity .24s'; c.style.transform = `translateY(${dir > 0 ? -100 : 100}%)`;
+  if (dir > 0) dkLift(1, true);
+  setTimeout(() => { DK.anim = false; DK.i = Math.max(0, DK.i + dir); renderDk(dir > 0 ? 1 : -1); }, 240);
 }
 function deckSwipe(kind) {
-  const st = $('#dkst'), c = st && st.querySelector('.dkcard'), e = DK && DK.list[DK.i]; if (!c || !e || DK.anim) return;
+  const st = $('#dkst'), c = curCard(), e = DK && DK.list[DK.i]; if (!c || !e || DK.anim) return;
   const key = e.it.key, prev = ['seen', 'loved', 'watch', 'nope'].filter(l => S[l].includes(key)), W = st.clientWidth;
-  DK.anim = true; c.style.transition = 'transform .22s ease-in, opacity .22s';
-  if (kind === 'watch' || kind === 'nope') { dkStamp(kind === 'watch' ? 200 : -200); c.style.transform = `translateX(${(kind === 'watch' ? 1 : -1) * W * 1.4}px) rotate(${kind === 'watch' ? 18 : -18}deg)`; }
-  else { c.style.transform = 'translateY(-25%) scale(.9)'; c.style.opacity = '0'; }
+  DK.anim = true; c.style.transition = 'transform .26s ease-in, opacity .26s';
+  if (kind === 'watch' || kind === 'nope') { dkStamp(kind === 'watch' ? 200 : -200); c.style.transform = `translateX(${(kind === 'watch' ? 1 : -1) * W * 1.4}px) rotate(${kind === 'watch' ? 22 : -22}deg)`; }
+  else { c.style.transform = 'translateY(-20%) scale(.85)'; c.style.opacity = '0'; }
+  dkLift(1, true);
   setTimeout(() => {
-    DK.anim = false; toggle(kind, key); DK.list.splice(DK.i, 1); renderDk(0);
+    DK.anim = false; toggle(kind, key); DK.list.splice(DK.i, 1); renderDk(1);
     dkToast({ watch: 'Added to your watchlist', nope: 'Got it. We won\'t suggest that again', seen: 'Marked as seen', loved: 'Loved, and marked as seen' }[kind], () => {
       ['seen', 'loved', 'watch', 'nope'].forEach(l => { S[l] = S[l].filter(x => x !== key); if (prev.includes(l)) S[l].push(key); });
       if (prev.length) S.items[key] = snap(e.it); else delete S.items[key];
       save(); DK.list.splice(DK.i, 0, e); renderDk(0);
     });
-  }, 220);
+  }, 260);
 }
 let toastT = 0;
 function dkToast(msg, undo) {
   const t = $('#dkt'); if (!t) return;
   DK.undo = undo || null;
   t.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button data-dk="undo">Undo</button>' : ''}`; t.hidden = false;
+  t.classList.remove('in'); void t.offsetWidth; t.classList.add('in');
   clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; if (DK) DK.undo = null; }, 4000);
 }
 async function deckTrailer(e) {
-  const c = $('#dkst .dkcard'); if (!c || c.querySelector('.dktr')) return;
+  const c = curCard(); if (!c || c.querySelector('.dktr')) return;
   const it = e.it;
   try {
     const d = await api(`/${it.k === 't' ? 'tv' : 'movie'}/${it.id}/videos`, { language: 'en-US', include_video_language: 'en,null' });
@@ -821,6 +869,26 @@ function deckAct(a) {
   if (a === 'info') return openD(e.it.key);
   if (a === 'trailer') return deckTrailer(e);
   if (['watch', 'nope', 'seen', 'loved'].includes(a)) return deckSwipe(a);
+}
+
+/* ---------- Tonight's picks on Home: a remembered top 10, refreshed daily ---------- */
+const packIt = it => ({ key: it.key, id: it.id, k: it.k, t: it.t, y: it.y, p: it.p, b: it.b || null, g: it.g || [], r: it.r || 0, vc: it.vc || 0, ov: (it.ov || '').slice(0, 400) });
+const saveQuiet = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+async function topTen() {
+  const ok = it => it && it.t && kindOk(it) && !S.seen.includes(it.key) && !S.nope.includes(it.key);
+  const T = S.top && S.top.day === today && S.top.kind === S.kind ? S.top : null;
+  let keep = T ? T.list.filter(t => ok(t.it)) : [];
+  keep.forEach(t => { if (!ITEMS[t.it.key]) ITEMS[t.it.key] = Object.assign({}, t.it); });
+  if (keep.length >= 10) return keep.slice(0, 10);
+  let cand = [];
+  try { cand = (await recs()).slice(0, 80).map(t => ({ it: t.it, why: t.why, s: t.s + (t.it.r || 0) / 4 + Math.log10(Math.max(10, t.it.vc || 10)) / 4 })); } catch (e) {}
+  if (cand.length < 15) {
+    const [a, b] = await Promise.all([trending().catch(() => []), disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 4000 }, 1, { sort_by: 'vote_average.desc', 'vote_count.gte': 1500 }).catch(() => [])]);
+    cand = cand.concat(a.map(it => ({ it, why: 'Trending this week.', s: (it.r || 0) / 4 })), b.map(it => ({ it, why: 'One of the all-time greats.', s: (it.r || 0) / 4 - .2 })));
+  }
+  for (const c of cand.sort((x, y) => y.s - x.s)) { if (keep.length >= 10) break; if (ok(c.it) && !keep.some(k => k.it.key === c.it.key)) keep.push({ it: packIt(c.it), why: c.why }); }
+  S.top = { day: today, kind: S.kind, list: keep }; saveQuiet();
+  return keep;
 }
 
 /* ---------- routing + events ---------- */
