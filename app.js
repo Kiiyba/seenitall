@@ -18,7 +18,7 @@ const yearAgo = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
 /* ---------- saved state ---------- */
 const KEY = 'seenitall.v1', MKEY = 'seenitall.map';
 let S = null; try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-S = Object.assign({ token: '', region: 'GB', seen: [], loved: [], watch: [], nope: [], fav: [], items: {}, hide: true, kind: '', lib: 'watch', start: 'picks', deckHint: false }, S && typeof S === 'object' ? S : {});
+S = Object.assign({ token: '', region: 'GB', seen: [], loved: [], watch: [], nope: [], fav: [], items: {}, hide: true, kind: '', lib: 'watch', start: 'picks', deckHint: false, moods: [], gpref: {}, eras: [], len: '', subs: true, svc: ['any'], svcMode: 'prefer', home: null, theme: 'auto', acc: '#e5383b', auto: null, autoSeen: [] }, S && typeof S === 'object' ? S : {});
 let MAP = {}; try { MAP = JSON.parse(localStorage.getItem(MKEY)) || {}; } catch (e) {}
 let ver = 0;
 const save = () => { ver++; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -99,7 +99,11 @@ const I = {
  search:'<svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
  info:'<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/></svg>',
  grid:'<svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>',
- cards:'<svg class="i" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="16" rx="2"/><path d="M9 21h6"/></svg>'
+ cards:'<svg class="i" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="16" rx="2"/><path d="M9 21h6"/></svg>',
+ up:'<svg class="i" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',
+ down:'<svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
+ edit:'<svg class="i" viewBox="0 0 24 24"><path d="M4 7h10M4 12h16M4 17h7"/><circle cx="17" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></svg>',
+ dots:'<svg class="i" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>'
 };
 I.back = I.l;
 const LOGO = '<svg viewBox="4.5 2 43.5 32" aria-hidden="true"><rect x="7.5" y="5" width="33" height="26" rx="4" fill="none" stroke="currentColor" stroke-width="3"/><path d="M45.5 14v8" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M16 18Q24 9 32 18Q24 27 16 18Z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/></svg>';
@@ -169,10 +173,11 @@ function tvify(m) {
 }
 function interleave(lists) { const o = [], n = Math.max(0, ...lists.map(l => l.length)); for (let i = 0; i < n; i++) lists.forEach(l => { if (l[i]) o.push(l[i]); }); return o; }
 /* m: movie discover params (null to skip movies); t: tv params (undefined = derive from m, null = skip) */
-async function disc(m, page = 1, t) {
-  const kind = S.kind, jobs = [];
+/* raw = true skips the user's taste preferences (used by Discover, where filters are explicit) */
+async function disc(m0, page = 1, t, raw) {
+  const kind = S.kind, jobs = [], tp0 = t === undefined ? tvify(m0) : t;
+  const m = raw ? m0 : prefM(m0, 'm'), tp = raw ? tp0 : prefM(tp0, 't');
   if (kind !== 't' && m) jobs.push(api('/discover/movie', Object.assign({ include_adult: false, page }, m)).then(r => r.results.map(x => mk(x, 'm'))));
-  const tp = t === undefined ? tvify(m) : t;
   if (kind !== 'm' && tp) jobs.push(api('/discover/tv', Object.assign({ include_adult: false, page }, tp)).then(r => r.results.map(x => mk(x, 't'))));
   const res = await Promise.allSettled(jobs);
   const auth = res.find(r => r.status === 'rejected' && r.reason && r.reason.auth);
@@ -261,7 +266,7 @@ function curItem(c) {
 /* ---------- lists ---------- */
 const isSeen = it => S.seen.includes(it.key), isLoved = it => S.loved.includes(it.key), isWatch = it => S.watch.includes(it.key), isNope = it => S.nope.includes(it.key);
 const kindOk = it => !S.kind || it.k === S.kind;
-const visible = list => list.filter(it => it && it.t && kindOk(it) && !isNope(it) && !(S.hide && isSeen(it)));
+const visible = list => list.filter(it => it && it.t && kindOk(it) && !isNope(it) && !isNever(it) && !(S.hide && isSeen(it)));
 function toggle(kind, key) {
   const it = ITEMS[key]; if (!it) return;
   const on = !S[kind].includes(key);
@@ -341,8 +346,8 @@ async function computeRecs() {
   await Promise.all(S.fav.slice(0, 8).map(async f => { try { (await personCredits(f.id, f.d)).slice(0, 20).forEach((it, i) => add(it, 1.6 - i / 40, `Because ${f.n} is one of your favourites.`, 5)); } catch (e) {} }));
   /* genres the user keeps rejecting count against a title */
   const ng = {}; S.nope.forEach(k => { const it = S.items[k]; if (it) (it.g || []).forEach(g => { ng[g] = (ng[g] || 0) + 1; }); });
-  return [...tally.values()].filter(t => !S.seen.includes(t.it.key) && !S.nope.includes(t.it.key))
-    .map(t => { t.s -= (t.it.g || []).reduce((a, g) => a + (ng[g] >= 2 ? Math.min(ng[g], 6) * 0.08 : 0), 0); return t; })
+  return [...tally.values()].filter(t => !S.seen.includes(t.it.key) && !S.nope.includes(t.it.key) && !isNever(t.it))
+    .map(t => { t.s -= (t.it.g || []).reduce((a, g) => a + (ng[g] >= 2 ? Math.min(ng[g], 6) * 0.08 : 0), 0); t.s += prefBoost(t.it) + .25 * Math.log10((t.it.vc || 0) + 1); return t; })
     .sort((a, b) => b.s - a.s || b.it.r - a.it.r);
 }
 function genreAff() {
@@ -351,35 +356,6 @@ function genreAff() {
   return Object.entries(c).filter(e => e[1] >= 3 && GNAME[e[0]]).sort((a, b) => b[1] - a[1]).slice(0, 3).map(e => +e[0]);
 }
 
-function home() {
-  const loved = S.loved.map(k => S.items[k]).filter(Boolean).reverse(), aff = genreAff();
-  const because = s => lazyShelf('Because you loved ' + s.t, 'From people who loved it too', () => recsFor(s));
-  const gShelf = g => lazyShelf(GNAME[g], 'One of your most-watched genres', () => genreDisc(g), `data-gen="${g}"`);
-  const live = {
-    gems: () => lazyShelf('Hidden gems', 'Highly rated, not widely seen', () => disc({ sort_by: 'vote_average.desc', 'vote_average.gte': 7.3, 'vote_count.gte': 200, 'vote_count.lte': 1500 })),
-    fresh: () => lazyShelf('New and acclaimed', 'Well reviewed from the last 12 months', () => disc({ sort_by: 'popularity.desc', 'primary_release_date.gte': yearAgo, 'primary_release_date.lte': today, 'vote_average.gte': 7, 'vote_count.gte': 80 })),
-    greats: () => lazyShelf('All-time greats you haven\'t seen', 'The most loved titles on TMDB', () => Promise.all([disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 8000 }, 1, { sort_by: 'vote_average.desc', 'vote_count.gte': 3000 }), disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 8000 }, 2, { sort_by: 'vote_average.desc', 'vote_count.gte': 3000 })]).then(a => a.flat())),
-    fav: () => S.fav.length ? lazyShelf('From your favourite people', S.fav.slice(0, 3).map(f => f.n).join(', ') + (S.fav.length > 3 ? ' and more' : ''), async () => interleave(await Promise.all(S.fav.map(f => personCredits(f.id, f.d).catch(() => [])))), '', 2) : ''
-  };
-  let h = `<section class="hero" id="hero"><div class="sk" style="grid-area:p"></div><div class="hh"><span class="eyb">Tonight's picks</span><h1>Finding something…</h1></div></section>`;
-  h += `<section class="sh" id="morepicks" hidden>${head('', 'The rest of tonight\'s top 10', 'Your best picks, saved and refreshed every day', 'data-go="picks"')}<div class="row" tabindex="0"></div></section>`;
-  h += lazyShelf('Trending this week', 'What everyone is watching right now', trending);
-  SH.forEach((s, i) => {
-    if (i === 1 && loved[0]) h += because(loved[0]);
-    if (i === 1) h += live.gems();
-    if (i === 3) h += live.fav();
-    if (i === 5 && aff[0] != null) h += gShelf(aff[0]);
-    if (i === 7) h += live.fresh();
-    if (i === 9 && loved[1]) h += because(loved[1]);
-    if (i === 12 && aff[1] != null) h += gShelf(aff[1]);
-    if (i === 15 && loved[2]) h += because(loved[2]);
-    if (i === 18 && aff[2] != null) h += gShelf(aff[2]);
-    if (i === 21) h += live.greats();
-    h += curShelf(s[1], s[2], CUR.filter(s[3]), `data-cat="${s[0]}"`);
-  });
-  h += `<p class="foot pad">Themed rows are hand-picked. Everything else is live from TMDB.</p>`;
-  view.innerHTML = h; arm(view); fillHero();
-}
 async function fillHero() {
   const el = $('#hero'); if (!el) return;
   let list = [];
@@ -457,7 +433,7 @@ async function results(append) {
       if (D.sort.startsWith('primary_release_date')) m['vote_count.gte'] = Math.max(m['vote_count.gte'] || 0, 20);
       let mm = m;
       if (S.kind !== 't' && D.gen && !GENRES.m.some(g => g.id == D.gen)) mm = null;
-      items = await disc(mm, D.page); Ddone = items.length < 10;
+      items = await disc(mm, D.page, undefined, true); Ddone = items.length < 10;
     }
     if (my !== rq) return;
     if (cur) items = items.filter(it => kindOk(it));
@@ -491,29 +467,6 @@ async function foryou() {
   } catch (e) { const el = $('#fyr'); if (el) el.innerHTML = `<div class="pad">${errBox(e)}</div>`; }
 }
 
-function library() {
-  const tab = S.lib || 'watch', ids = S[tab] || [];
-  const list = ids.slice().reverse().map(k => S.items[k]).filter(it => it && kindOk(it));
-  view.innerHTML = `<div class="pad"><h1 class="ttl">Library</h1>
-  <div class="stats"><div><b>${S.seen.length}</b><span>seen</span></div><div><b>${S.loved.length}</b><span>loved</span></div><div><b>${S.watch.length}</b><span>on watchlist</span></div></div>
-  <div class="qa"><h3>Add things you've already seen</h3><p class="meta">Tick what you've watched and heart what you loved. Recommendations update as you go.</p><div class="search"><label for="qa">${I.search}<input id="qa" type="search" placeholder="Search any film or series" autocomplete="off"></label></div><div id="qal"></div></div>
-  <div class="qa"><h3>Favourite directors and actors</h3><p class="meta">Their work gets a boost in your recommendations and its own rows.</p><div id="favl" class="chips wrap" style="margin:10px 0 0"></div><div class="search"><label for="pq">${I.search}<input id="pq" type="search" placeholder="Add a director or actor" autocomplete="off"></label></div><div id="pql"></div></div>
-  <div class="seg" role="group" aria-label="Lists">${[['watch', 'Watchlist', S.watch.length], ['seen', 'Seen', S.seen.length], ['loved', 'Loved', S.loved.length], ['nope', 'Hidden', S.nope.length]].map(t => `<button data-lib="${t[0]}" aria-pressed="${tab === t[0]}">${t[1]} ${t[2]}</button>`).join('')}</div>
-  ${tab === 'nope' && list.length ? '<p class="meta" style="margin:-4px 0 12px">Titles you marked "Not interested". Open one and tap Not interested again to bring it back.</p>' : ''}
-  <div>${list.length ? `<div class="grid">${list.map(card).join('')}</div>` : `<div class="empty">${tab === 'watch' ? 'Nothing saved yet. Tap Watchlist on any title to keep it here.' : tab === 'seen' ? 'Nothing marked as seen yet.' : tab === 'nope' ? 'Nothing hidden. Titles you mark "Not interested" go here, and you can bring them back.' : 'Heart the things you love to shape your recommendations.'}</div>`}</div>
-  <div class="qa" style="margin-top:28px"><h3>Bring in lists from the prototype or another device</h3><p class="meta">Paste a code from the old SeenItAll prototype (Library → "Move to the SeenItAll app") or from SeenItAll on another device. Lists are combined; nothing here is removed.</p><textarea class="ta" id="imp" placeholder="Paste your code here"></textarea><div class="btns" style="margin-top:8px"><button class="b pri" data-imp>Import</button></div><p class="meta" id="impmsg"></p></div>
-  <div class="qa"><h3>Move your lists to another device</h3><p class="meta">Copy this code and paste it into Library on your other device. It carries your seen, loved and watchlist titles and favourite people.</p><textarea class="ta" id="exp" readonly>${esc(exportCode())}</textarea><div class="btns" style="margin-top:8px"><button class="b" data-exp>Copy code</button></div><p class="meta" id="expmsg"></p></div>
-  <div class="qa"><h3>Settings</h3>
-   <div class="fg"><span>Region</span><select id="reg" aria-label="Region for where-to-watch">${[['GB','United Kingdom'],['IE','Ireland'],['US','United States'],['CA','Canada'],['AU','Australia'],['NZ','New Zealand'],['FR','France'],['DE','Germany'],['ES','Spain'],['IT','Italy'],['NL','Netherlands'],['JP','Japan'],['KR','South Korea'],['IN','India']].map(r => `<option value="${r[0]}"${S.region === r[0] ? ' selected' : ''}>${r[1]}</option>`).join('')}</select></div>
-   <p class="meta">Region decides which streaming services are shown under "Where to watch".</p>
-   <div class="fg" style="margin-top:10px"><span>Open on</span><select id="start" aria-label="Screen the app opens on"><option value="picks"${S.start !== 'home' ? ' selected' : ''}>Picks (swipe)</option><option value="home"${S.start === 'home' ? ' selected' : ''}>Home</option></select></div>
-   <div class="btns" style="margin-top:10px"><button class="b" data-tok>Change TMDB token</button><button class="b" data-wipe>Clear all my data</button></div><p class="meta" id="setmsg"></p></div>
-  <p class="foot">This product uses the TMDB API but is not endorsed or certified by TMDB. Film and TV data and images from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. Streaming availability from JustWatch.<br>Your lists are stored only on this device.</p></div>`;
-  const qa = $('#qa'); qa.addEventListener('input', debounce(() => qaList(qa.value), 300)); qaList('');
-  const pq = $('#pq'); pq.addEventListener('input', debounce(() => pqList(pq.value), 300)); pqList(''); favl();
-  $('#reg').addEventListener('change', e => { S.region = e.target.value; save(); $('#setmsg').textContent = 'Saved.'; });
-  $('#start').addEventListener('change', e => { S.start = e.target.value; save(); $('#setmsg').textContent = 'Saved.'; });
-}
 let qaq = 0;
 async function qaList(v) {
   const el = $('#qal'); if (!el) return; const my = ++qaq, q = v.trim();
@@ -556,7 +509,7 @@ function mergeV2(data) {
   S.loved.forEach(k => { if (!S.seen.includes(k)) S.seen.push(k); });
   S.watch = S.watch.filter(k => !S.seen.includes(k) && !S.nope.includes(k));
   let favs = 0; (data.fav || []).forEach(f => { if (f && f.id && !isFav(f.id)) { S.fav.push(f); favs++; } });
-  save(); library();
+  save(); you();
   $('#impmsg').textContent = `Combined. Added ${added} list entr${added === 1 ? 'y' : 'ies'}${favs ? ` and ${favs} favourite ${favs === 1 ? 'person' : 'people'}` : ''}. Anything already here was kept.`;
 }
 async function runImport(code) {
@@ -581,7 +534,7 @@ async function runImport(code) {
   S.watch = S.watch.filter(k => !S.seen.includes(k));
   for (const n of data.fav || []) { try { const r = await api('/search/person', { query: n }); const p = (r.results || [])[0]; if (p && !isFav(p.id)) S.fav.push({ id: p.id, n: p.name, d: p.known_for_department, p: p.profile_path }); } catch (e) {} }
   save();
-  library();
+  you();
   $('#impmsg').textContent = `Imported ${all.length - miss.length} of ${all.length} titles${(data.fav || []).length ? ' and your favourite people' : ''}.` + (miss.length ? ' Couldn\'t match: ' + [...new Set(miss)].join(', ') + '.' : '');
 }
 
@@ -683,6 +636,275 @@ async function openP(id, name, push = true) {
   } catch (e) { if (curP && curP.id == id) panel.insertAdjacentHTML('beforeend', errBox(e)); }
 }
 
+/* ---------- taste preferences (set in You and first-run setup) ---------- */
+const MOODS = [['dark', 'Dark', [80, 53, 27, 9648]], ['tense', 'Tense', [53, 9648, 80]], ['funny', 'Funny', [35]], ['warm', 'Warm', [10751, 10749, 16]], ['strange', 'Strange', [878, 14, 9648]], ['thrilling', 'Thrilling', [28, 12, 53]], ['moving', 'Moving', [18, 10749, 10402]], ['epic', 'Epic', [12, 14, 36, 10752]]];
+const ERAS = [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020];
+const ACCENTS = [['#e5383b', 'Red'], ['#f97316', 'Orange'], ['#eab308', 'Gold'], ['#22c55e', 'Green'], ['#14b8a6', 'Teal'], ['#3b82f6', 'Blue'], ['#8b5cf6', 'Violet'], ['#ec4899', 'Pink']];
+const isNever = it => (it.g || []).some(g => (S.gpref[g] || 0) < 0);
+function neverIds(k) {
+  const ids = Object.keys(S.gpref).filter(g => S.gpref[g] < 0).map(Number), list = new Set((k === 't' ? GENRES.t : GENRES.m).map(g => g.id));
+  const out = new Set(); ids.forEach(g => { if (list.has(g)) out.add(g); else if (k === 't' && TVG[g]) out.add(TVG[g]); });
+  return [...out];
+}
+function prefBoost(it) {
+  const g = it.g || []; let b = 0;
+  b += Math.min(1, g.filter(x => (S.gpref[x] || 0) > 0).length * .5);
+  const mg = new Set(S.moods.flatMap(m => (MOODS.find(x => x[0] === m) || [0, 0, []])[2]));
+  b += Math.min(.6, g.filter(x => mg.has(x)).length * .3);
+  if (S.eras.length && it.y && S.eras.includes(Math.floor(+it.y / 10) * 10)) b += .4;
+  return b;
+}
+const hasSvc = () => S.svc.length && !S.svc.includes('any');
+const svcP = () => ({ with_watch_providers: S.svc.join('|'), watch_region: S.region, with_watch_monetization_types: 'flatrate|free|ads' });
+function prefM(p, k) {
+  if (!p) return p;
+  const o = Object.assign({}, p), nev = neverIds(k);
+  if (nev.length) o.without_genres = [o.without_genres, ...nev].filter(Boolean).join(',');
+  if (!S.subs && !o.with_origin_country) o.with_original_language = 'en';
+  if (S.len && k === 'm' && !o['with_runtime.gte'] && !o['with_runtime.lte']) { const L = { s: [0, 99], m: [100, 140], l: [141, 999] }[S.len]; if (L) { o['with_runtime.gte'] = L[0]; o['with_runtime.lte'] = L[1]; } }
+  if (S.svcMode === 'only' && hasSvc() && !o.with_watch_providers) Object.assign(o, svcP());
+  return o;
+}
+/* how well known and well liked a title is: 3 = famous and acclaimed, 2 = well known, 1 = niche, 0 = too obscure for picks */
+function tier(it) {
+  const v = it.vc || 0, r = it.r || 0;
+  if (it.k === 't') return v >= 500 && r >= 7.2 ? 3 : v >= 150 && r >= 7 ? 2 : v >= 50 && r >= 6.8 ? 1 : 0;
+  return v >= 2000 && r >= 6.8 ? 3 : v >= 600 && r >= 6.6 ? 2 : v >= 150 && r >= 6.4 ? 1 : 0;
+}
+const fameScore = it => (it.r || 0) + .9 * Math.log10((it.vc || 0) + 1);
+const prefChanged = () => { S.top = null; DK = null; save(); };
+function applyLook() {
+  const r = document.documentElement;
+  if (S.theme === 'light' || S.theme === 'dark') r.dataset.theme = S.theme; else delete r.dataset.theme;
+  r.style.setProperty('--acc', S.acc || '#e5383b');
+}
+
+/* ---------- Home rows: a library of rows you can switch on, hide and reorder ---------- */
+const KWROWS = [['time travel', 'Time travel', 'Loops, paradoxes and second chances'], ['based on true story', 'True stories', 'It really happened, more or less'], ['dystopia', 'Dystopias', 'Futures that went wrong'], ['coming of age', 'Coming of age', 'Growing up, on screen'], ['serial killer', 'Serial killers', 'The hunt, and the hunted'], ['zombie', 'Zombies', 'The dead, walking'], ['christmas', 'Christmas', 'For the festive season'], ['road trip', 'Road trips', 'Life in the passenger seat'], ['sports', 'Sport', 'Underdogs and big finals'], ['musical', 'Musicals', 'When talking isn\'t enough'], ['artificial intelligence', 'Artificial intelligence', 'Machines that think'], ['post-apocalyptic future', 'After the end of the world', 'Survivors and wastelands'], ['conspiracy', 'Conspiracies', 'Trust no one'], ['survival', 'Survival', 'Against the odds and the elements'], ['haunted house', 'Haunted houses', 'Don\'t go upstairs'], ['cyberpunk', 'Cyberpunk', 'High tech, low life'], ['high school', 'High school', 'Lockers, proms and drama'], ['spy', 'Spies', 'Secrets, gadgets and double agents'], ['superhero', 'Superheroes', 'Capes and causes'], ['courtroom', 'Courtroom dramas', 'All rise']];
+const GROUPS = ['For you', 'Live', 'Themes', 'Genres', 'Topics', 'Studios and franchises', 'Decades', 'Regions'];
+const DEF_ORDER = ['trending', 'cur:bucket', 'because0', 'gems', 'cur:sleeper', 'cur:kr', 'fav', 'cur:dread', 'cur:cult', 'aff0', 'cur:short', 'cur:mind', 'fresh', 'cur:oz', 'cur:neon', 'because1', 'cur:under', 'cur:sad', 'cur:heist', 'aff1', 'cur:folk', 'cur:uk', 'cur:room', 'because2', 'cur:night', 'cur:debut', 'aff2', 'cur:jp', 'cur:feel', 'cur:pretty', 'greats', 'cur:latam', 'cur:euro', 'cur:road', 'cur:old', 'cur:cheap', 'cur:revenge', 'cur:tv', 'cur:epic'];
+const homeOrder = () => (S.home && Array.isArray(S.home.order) ? S.home.order : DEF_ORDER).slice();
+const cssId = id => 'r-' + id.replace(/[^a-z0-9]/gi, '_');
+async function kwId(name) {
+  const k = 'kw:' + name; if (MAP[k]) return MAP[k];
+  const r = await api('/search/keyword', { query: name }); const hit = pick(r.results || [], name);
+  if (hit) { MAP[k] = hit.id; saveMap(); return hit.id; } return null;
+}
+const kwDisc = async (id) => { if (!id) return []; return disc({ with_keywords: id, sort_by: 'popularity.desc', 'vote_count.gte': 300 }, 1, { with_keywords: id, sort_by: 'popularity.desc', 'vote_count.gte': 60 }); };
+function rowDefs() {
+  const R = [], add = (id, grp, t, sub, mk) => R.push({ id, grp, t, sub, mk });
+  const loved = S.loved.map(k => S.items[k]).filter(Boolean).reverse(), aff = genreAff();
+  [0, 1, 2].forEach(i => { const s = loved[i]; if (s) add('because' + i, 'For you', 'Because you loved ' + s.t, 'From people who loved it too', id => lazyShelf('Because you loved ' + s.t, 'From people who loved it too', () => recsFor(s), '', 4, id)); });
+  [0, 1, 2].forEach(i => { const g = aff[i]; if (g != null && GNAME[g]) add('aff' + i, 'For you', GNAME[g], 'One of your most-watched genres', id => lazyShelf(GNAME[g], 'One of your most-watched genres', () => genreDisc(g), `data-gen="${g}"`, 4, id)); });
+  if (S.fav.length) add('fav', 'For you', 'From your favourite people', S.fav.slice(0, 3).map(f => f.n).join(', '), id => lazyShelf('From your favourite people', S.fav.slice(0, 3).map(f => f.n).join(', ') + (S.fav.length > 3 ? ' and more' : ''), async () => interleave(await Promise.all(S.fav.map(f => personCredits(f.id, f.d).catch(() => [])))), '', 2, id));
+  ((S.auto && S.auto.rows) || []).forEach(a => {
+    const load = a.kind === 'gp' ? () => disc({ with_genres: `${a.a},${a.b}`, sort_by: 'popularity.desc', 'vote_count.gte': 300 }) : a.kind === 'dec' ? () => disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 800, 'primary_release_date.gte': a.d + '-01-01', 'primary_release_date.lte': (a.d + 9) + '-12-31' }) : () => kwDisc(a.kw);
+    add(a.id, 'For you', a.t, a.sub, id => lazyShelf(a.t, a.sub, load, '', 4, id));
+  });
+  add('trending', 'Live', 'Trending this week', 'What everyone is watching right now', id => lazyShelf('Trending this week', 'What everyone is watching right now', trending, '', 4, id));
+  add('gems', 'Live', 'Hidden gems', 'Highly rated, not widely seen', id => lazyShelf('Hidden gems', 'Highly rated, not widely seen', () => disc({ sort_by: 'vote_average.desc', 'vote_average.gte': 7.3, 'vote_count.gte': 200, 'vote_count.lte': 1500 }), '', 4, id));
+  add('fresh', 'Live', 'New and acclaimed', 'Well reviewed from the last 12 months', id => lazyShelf('New and acclaimed', 'Well reviewed from the last 12 months', () => disc({ sort_by: 'popularity.desc', 'primary_release_date.gte': yearAgo, 'primary_release_date.lte': today, 'vote_average.gte': 7, 'vote_count.gte': 80 }), '', 4, id));
+  add('greats', 'Live', 'All-time greats you haven\'t seen', 'The most loved titles on TMDB', id => lazyShelf('All-time greats you haven\'t seen', 'The most loved titles on TMDB', () => Promise.all([1, 2].map(p => disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 8000 }, p, { sort_by: 'vote_average.desc', 'vote_count.gte': 3000 }))).then(a => a.flat()), '', 4, id));
+  add('popular', 'Live', 'Popular right now', 'Big, well-liked and everywhere', id => lazyShelf('Popular right now', 'Big, well-liked and everywhere', () => disc({ sort_by: 'popularity.desc', 'vote_count.gte': 1000, 'vote_average.gte': 6.8 }), '', 4, id));
+  if (hasSvc()) add('onsvc', 'Live', 'On your services', 'Acclaimed and ready to stream', id => lazyShelf('On your services', 'Acclaimed and ready to stream', () => disc(Object.assign({ sort_by: 'popularity.desc', 'vote_count.gte': 500, 'vote_average.gte': 7 }, svcP())), '', 4, id));
+  SH.forEach(s => add('cur:' + s[0], 'Themes', s[1], s[2], id => curShelf(s[1], s[2], CUR.filter(s[3]), `data-cat="${s[0]}"`, 4, id)));
+  const gs = new Map(); [...GENRES.m, ...GENRES.t].forEach(g => { if (![10763, 10764, 10766, 10767].includes(g.id) && !gs.has(g.name)) gs.set(g.name, g.id); });
+  [...gs].sort((a, b) => a[0].localeCompare(b[0])).forEach(([n, g]) => add('g:' + g, 'Genres', 'Best of ' + n, 'Popular and well rated', id => lazyShelf('Best of ' + n, 'Popular and well rated', () => genreDisc(g), `data-gen="${g}"`, 4, id)));
+  KWROWS.forEach(([q, t, sub]) => add('kw:' + q, 'Topics', t, sub, id => lazyShelf(t, sub, async () => kwDisc(await kwId(q)), '', 4, id)));
+  if (S.kind !== 't') FR.forEach(f => add('fr:' + f[0], 'Studios and franchises', f[1], f[2], id => lazyShelf(f[1], f[2], () => frItems(f), `data-fr="${f[0]}"`, 2, id)));
+  ERAS.slice(1).forEach(d => add('dec:' + d, 'Decades', 'Best of the ' + d + 's', 'The most loved titles from the decade', id => lazyShelf('Best of the ' + d + 's', 'The most loved titles from the decade', () => disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 1000, 'primary_release_date.gte': d + '-01-01', 'primary_release_date.lte': (d + 9) + '-12-31' }), '', 4, id)));
+  Object.keys(REGC).forEach(r => add('reg:' + r, 'Regions', 'Acclaimed: ' + r, 'Popular and well rated', id => lazyShelf('Acclaimed: ' + r, 'Popular and well rated', () => disc({ with_origin_country: REGC[r], sort_by: 'popularity.desc', 'vote_count.gte': 300, 'vote_average.gte': 7 }), '', 4, id)));
+  return R;
+}
+let SHOWN_ROWS = [];
+const withMenu = (html, id) => html.replace('<button class="arr" data-sc="-1"', `<button class="rmenu" data-rowmenu="${esc(id)}" aria-label="Row options">${I.dots}</button><button class="arr" data-sc="-1"`);
+function home() {
+  const defs = rowDefs(), by = {}; defs.forEach(d => by[d.id] = d);
+  let h = `<section class="hero" id="hero"><div class="sk" style="grid-area:p"></div><div class="hh"><span class="eyb">Tonight's picks</span><h1>Finding something…</h1></div></section>`;
+  h += `<section class="sh" id="morepicks" hidden>${head('', 'The rest of tonight\'s top 10', 'Your best picks, saved and refreshed every day', 'data-go="picks"')}<div class="row" tabindex="0"></div></section>`;
+  SHOWN_ROWS = [];
+  homeOrder().forEach(id => { const d = by[id]; if (!d) return; const html = d.mk(cssId(id)); if (html) { SHOWN_ROWS.push(id); h += withMenu(html, id); } });
+  h += `<div class="pad" style="margin-top:26px"><button class="b" data-go="edithome">${I.edit}Edit Home rows</button></div><p class="foot pad">Tap ⋯ on any row to move or hide it. Themed rows are hand-picked; everything else is live from TMDB.</p>`;
+  view.innerHTML = h; arm(view); fillHero();
+  computeAuto().catch(() => {});
+}
+function rowMenu(id) {
+  const d = rowDefs().find(x => x.id === id);
+  cur = curP = null; hist = []; show();
+  panel.innerHTML = sbar() + `<h2 class="ph" style="font-size:32px">${esc(d ? d.t : 'Row')}</h2><div class="mlist">${[['top', 'Move to the top'], ['up', 'Move up'], ['down', 'Move down'], ['hide', 'Hide this row'], ['edit', 'Edit all Home rows']].map(([a, l]) => `<button class="mi" data-rm="${a}" data-rid="${esc(id)}">${l}</button>`).join('')}</div><p class="meta" style="margin-top:12px">Hidden rows can be added back in Edit Home.</p>`;
+}
+function moveRow(id, a, vis) {
+  const o = homeOrder(); let i = o.indexOf(id);
+  if (a === 'on') { if (i < 0) o.unshift(id); }
+  else if (i < 0) return;
+  else if (a === 'hide' || a === 'off') o.splice(i, 1);
+  else if (a === 'top') { o.splice(i, 1); o.unshift(id); }
+  else { const v = (vis || SHOWN_ROWS).filter(x => o.includes(x)), p = v.indexOf(id), nb = v[a === 'up' ? p - 1 : p + 1]; if (p < 0 || !nb) return; const j = o.indexOf(nb); [o[i], o[j]] = [o[j], o[i]]; }
+  S.home = Object.assign({}, S.home, { order: o }); save();
+}
+function rowAct(a, id) {
+  if (a === 'edit') { closeD(); location.hash = 'edithome'; return; }
+  moveRow(id, a); sheet.hidden = true; document.body.classList.remove('lock'); panel.innerHTML = ''; dirty = false;
+  route(true);
+  if (a !== 'hide') setTimeout(() => { const el = document.getElementById(cssId(id)); if (el) el.scrollIntoView({ block: 'center' }); }, 60);
+}
+function editHome() {
+  const defs = rowDefs(), by = {}; defs.forEach(d => by[d.id] = d);
+  const on = homeOrder().filter(id => by[id]);
+  view.innerHTML = `<div class="pad"><h1 class="ttl">Edit Home</h1><p class="meta">Tonight's picks always comes first. Arrange the rest in your own scroll order, and add any of the ${defs.length} rows below.</p>
+  <h2 class="bh">On your Home (${on.length})</h2><div class="erl">${on.map((id, i) => `<div class="er"><span>${esc(by[id].t)}${by[id].grp === 'For you' ? ' <small>for you</small>' : ''}</span><button class="ib" data-er="up" data-rid="${esc(id)}" aria-label="Move up"${i === 0 ? ' disabled' : ''}>${I.up}</button><button class="ib" data-er="down" data-rid="${esc(id)}" aria-label="Move down"${i === on.length - 1 ? ' disabled' : ''}>${I.down}</button><button class="ib" data-er="off" data-rid="${esc(id)}" aria-label="Remove">${I.x}</button></div>`).join('')}</div>
+  ${GROUPS.map(g => { const rows = defs.filter(d => d.grp === g && !on.includes(d.id)); return rows.length ? `<h2 class="bh">Add: ${esc(g)}</h2><div class="chips wrap">${rows.map(d => `<button class="ch" data-er="on" data-rid="${esc(d.id)}">${I.plus}${esc(d.t)}</button>`).join('')}</div>` : ''; }).join('')}
+  <div class="btns" style="margin:26px 0"><a class="b pri" href="#home">Done</a><button class="b" data-er="reset">Reset to the default layout</button></div></div>`;
+}
+function editAct(a, id) {
+  if (a === 'reset') { S.home = null; save(); return route(true); }
+  const defs = rowDefs().map(d => d.id), vis = homeOrder().filter(x => defs.includes(x));
+  moveRow(id, a, vis); route(true);
+}
+
+/* rows generated from what you watch: genre pairs, a favourite decade, recurring keywords */
+const KW_SKIP = /woman director|based on (novel|comic|book|manga|play|short)|stinger|sequel|remake|independent film|^anime$|duringcredits|aftercredits|live action|biography|lgbt|3d|imax/i;
+let autoBusy = false;
+async function computeAuto() {
+  const keys = [...new Set([...S.loved, ...S.seen])], sig = keys.length + ':' + S.loved.length;
+  if (autoBusy || keys.length < 6 || (S.auto && S.auto.sig === sig)) return;
+  autoBusy = true;
+  try {
+    const items = keys.map(k => S.items[k]).filter(Boolean), rows = [], lv = it => S.loved.includes(it.key) ? 2 : 1;
+    const pc = {}; items.forEach(it => { const g = (it.g || []).filter(x => GNAME[x]).slice(0, 4); for (let a = 0; a < g.length; a++) for (let b = a + 1; b < g.length; b++) { const p = [g[a], g[b]].sort((x, y) => x - y).join('-'); pc[p] = (pc[p] || 0) + lv(it); } });
+    Object.entries(pc).filter(e => e[1] >= 4).sort((a, b) => b[1] - a[1]).slice(0, 2).forEach(([p]) => { const [a, b] = p.split('-').map(Number); rows.push({ id: 'au:g:' + p, kind: 'gp', a, b, t: `${GNAME[a]} + ${GNAME[b]}`, sub: 'Made for you: a mix you keep coming back to' }); });
+    const dc = {}; items.forEach(it => { const y = +it.y; if (y) { const d = Math.floor(y / 10) * 10; dc[d] = (dc[d] || 0) + 1; } });
+    Object.entries(dc).filter(e => e[1] >= 5 && e[1] / items.length >= .25 && +e[0] < 2020).sort((a, b) => b[1] - a[1]).slice(0, 1).forEach(([d]) => rows.push({ id: 'au:d:' + d, kind: 'dec', d: +d, t: `More from the ${d}s`, sub: 'Made for you: you watch a lot from this decade' }));
+    const seeds = (S.loved.length >= 5 ? S.loved : keys).slice(-15).map(k => S.items[k]).filter(Boolean), kc = {}, kn = {};
+    await Promise.all(seeds.map(async it => {
+      let ks = MAP['kwo:' + it.key];
+      if (!ks) { try { const r = await api(`/${it.k === 't' ? 'tv' : 'movie'}/${it.id}/keywords`); ks = (r.keywords || r.results || []).map(k => [k.id, k.name]); MAP['kwo:' + it.key] = ks; saveMap(); } catch (e) { ks = []; } }
+      ks.forEach(([id, name]) => { if (KW_SKIP.test(name)) return; kc[id] = (kc[id] || 0) + 1; kn[id] = name; });
+    }));
+    Object.entries(kc).filter(e => e[1] >= 3).sort((a, b) => b[1] - a[1]).slice(0, 3).forEach(([id]) => rows.push({ id: 'au:k:' + id, kind: 'kw', kw: +id, t: kn[id].charAt(0).toUpperCase() + kn[id].slice(1), sub: `Made for you: it keeps turning up in what you ${S.loved.length ? 'love' : 'watch'}` }));
+    const known = new Set(S.autoSeen || []), fresh = rows.filter(r => !known.has(r.id));
+    S.auto = { sig, rows }; S.autoSeen = [...known, ...fresh.map(r => r.id)];
+    if (fresh.length) { const o = homeOrder(); o.splice(Math.min(2, o.length), 0, ...fresh.map(r => r.id)); S.home = Object.assign({}, S.home, { order: o }); }
+    saveQuiet();
+  } finally { autoBusy = false; }
+}
+
+/* ---------- You: lists, taste, streaming, people, layout, look, data ---------- */
+const REGIONS = [['GB', 'United Kingdom'], ['IE', 'Ireland'], ['US', 'United States'], ['CA', 'Canada'], ['AU', 'Australia'], ['NZ', 'New Zealand'], ['FR', 'France'], ['DE', 'Germany'], ['ES', 'Spain'], ['IT', 'Italy'], ['NL', 'Netherlands'], ['JP', 'Japan'], ['KR', 'South Korea'], ['IN', 'India']];
+const regionSel = id => `<select id="${id}" aria-label="Region">${REGIONS.map(r => `<option value="${r[0]}"${S.region === r[0] ? ' selected' : ''}>${r[1]}</option>`).join('')}</select>`;
+function allGenres() { const m = new Map(); [...GENRES.m, ...GENRES.t].forEach(g => { if (![10763, 10767, 10766].includes(g.id) && ![...m.values()].includes(g.name)) m.set(g.id, g.name); }); return [...m].map(([id, n]) => ({ id, n })).sort((a, b) => a.n.localeCompare(b.n)); }
+let PROV = {};
+async function providers() {
+  if (PROV[S.region]) return PROV[S.region];
+  const [a, b] = await Promise.all([api('/watch/providers/movie', { watch_region: S.region }), api('/watch/providers/tv', { watch_region: S.region }).catch(() => ({ results: [] }))]);
+  const m = new Map();
+  [...(a.results || []), ...(b.results || [])].forEach(p => { const pr = (p.display_priorities && p.display_priorities[S.region] != null) ? p.display_priorities[S.region] : (p.display_priority != null ? p.display_priority : 99); const o = m.get(p.provider_id); if (!o || pr < o.pr) m.set(p.provider_id, { id: p.provider_id, n: p.provider_name, l: p.logo_path, pr }); });
+  return (PROV[S.region] = [...m.values()].sort((x, y) => x.pr - y.pr).slice(0, 20));
+}
+const svcChips = list => `<button class="ch" data-svc="any" aria-pressed="${!hasSvc()}">Anything</button>` + list.map(p => `<button class="ch pch svc" data-svc="${p.id}" aria-pressed="${S.svc.includes(p.id)}">${p.l ? `<img src="${IMG}w45${esc(p.l)}" alt="">` : ''}${esc(p.n)}</button>`).join('');
+function fillSvc() { const el = $('#svcl'); if (!el) return; providers().then(l => { if ($('#svcl')) $('#svcl').innerHTML = svcChips(l); }).catch(e => { el.innerHTML = errBox(e); }); }
+function you() {
+  const tab = S.lib || 'watch', ids = S[tab] || [];
+  const list = ids.slice().reverse().map(k => S.items[k]).filter(it => it && kindOk(it));
+  const sec = (id, title, sub, body) => `<section class="qa ysec" id="y-${id}"><h3>${title}</h3>${sub ? `<p class="meta">${sub}</p>` : ''}${body}</section>`;
+  const gchip = g => { const v = S.gpref[g.id] || 0; return `<button class="ch gp${v > 0 ? ' like' : v < 0 ? ' never' : ''}" data-gp="${g.id}" aria-label="${esc(g.n)}: ${v > 0 ? 'more of this' : v < 0 ? 'never show' : 'neutral'}">${v > 0 ? I.heart : v < 0 ? I.x : ''}${esc(g.n)}</button>`; };
+  view.innerHTML = `<div class="pad"><h1 class="ttl">You</h1>
+  <div class="stats"><div><b>${S.seen.length}</b><span>seen</span></div><div><b>${S.loved.length}</b><span>loved</span></div><div><b>${S.watch.length}</b><span>on watchlist</span></div></div>
+  <div class="chips yjump">${[['lists', 'Lists'], ['taste', 'Taste'], ['stream', 'Streaming'], ['people', 'People'], ['layout', 'Home & Picks'], ['look', 'Look'], ['data', 'Data']].map(([i, l]) => `<button class="ch" data-jump="y-${i}">${l}</button>`).join('')}</div>
+  ${sec('lists', 'Your lists', '', `<div class="seg" role="group" aria-label="Lists">${[['watch', 'Watchlist', S.watch.length], ['seen', 'Seen', S.seen.length], ['loved', 'Loved', S.loved.length], ['nope', 'Hidden', S.nope.length]].map(t => `<button data-lib="${t[0]}" aria-pressed="${tab === t[0]}">${t[1]} ${t[2]}</button>`).join('')}</div>
+   ${tab === 'nope' && list.length ? '<p class="meta" style="margin:-4px 0 12px">Titles you marked "Not interested". Open one and tap Not interested again to bring it back.</p>' : ''}
+   <div>${list.length ? `<div class="grid">${list.slice(0, 60).map(card).join('')}</div>${list.length > 60 ? `<p class="meta" style="margin-top:10px">Showing the latest 60 of ${list.length}.</p>` : ''}` : `<div class="empty">${tab === 'watch' ? 'Nothing saved yet. Swipe right in Picks, or tap Watchlist on any title.' : tab === 'seen' ? 'Nothing marked as seen yet.' : tab === 'nope' ? 'Nothing hidden. Titles you mark "Not interested" go here, and you can bring them back.' : 'Heart the things you love to shape your recommendations.'}</div>`}</div>
+   <h3 style="margin-top:22px">Add things you've already seen</h3><p class="meta">Tick what you've watched and heart what you loved.</p><div class="search"><label for="qa">${I.search}<input id="qa" type="search" placeholder="Search any film or series" autocomplete="off"></label></div><div id="qal"></div>`)}
+  ${sec('taste', 'Your taste', 'This shapes Picks, your top 10 and Home. Tap a genre once for more of it, again to never see it, and again to reset.', `
+   <h4 class="yh">Genres</h4><div class="chips wrap">${allGenres().map(gchip).join('')}</div>
+   <h4 class="yh">Moods you go for</h4><div class="chips wrap">${MOODS.map(m => `<button class="ch" data-mood="${m[0]}" aria-pressed="${S.moods.includes(m[0])}">${m[1]}</button>`).join('')}</div>
+   <h4 class="yh">Favourite eras</h4><div class="chips wrap">${ERAS.map(d => `<button class="ch" data-era="${d}" aria-pressed="${S.eras.includes(d)}">${d}s</button>`).join('')}</div>
+   <h4 class="yh">Film length</h4><div class="seg">${[['', 'Any'], ['s', 'Under 100 min'], ['m', '100–140'], ['l', 'Long']].map(([v, l]) => `<button data-len="${v}" aria-pressed="${S.len === v}">${l}</button>`).join('')}</div>
+   <h4 class="yh">Subtitles</h4><div class="seg">${[['1', 'Subtitles are fine'], ['0', 'English-language only']].map(([v, l]) => `<button data-subs="${v}" aria-pressed="${String(+S.subs) === v}">${l}</button>`).join('')}</div>`)}
+  ${sec('stream', 'Where you watch', 'Pick your services and Picks will lean towards what you can actually watch tonight.', `
+   <div class="fg"><span>Region</span>${regionSel('reg')}</div>
+   <div class="chips wrap" id="svcl" style="margin-top:10px">${skel(0)}<span class="meta">Loading services…</span></div>
+   ${hasSvc() ? `<div class="seg" style="margin-top:12px">${[['prefer', 'Prefer my services'], ['only', 'Only my services']].map(([v, l]) => `<button data-svcmode="${v}" aria-pressed="${S.svcMode === v}">${l}</button>`).join('')}</div><p class="meta">"Only" also filters Home rows that come from TMDB's catalogue.</p>` : ''}`)}
+  ${sec('people', 'Favourite directors and actors', 'Their work gets a boost in your recommendations and its own row.', `<div id="favl" class="chips wrap" style="margin:10px 0 0"></div><div class="search"><label for="pq">${I.search}<input id="pq" type="search" placeholder="Add a director or actor" autocomplete="off"></label></div><div id="pql"></div>`)}
+  ${sec('layout', 'Home and Picks', '', `<div class="btns"><a class="b pri" href="#edithome">${I.edit}Edit Home rows</a><a class="b" href="#foryou">${I.star}All your recommendations</a></div>
+   <div class="fg" style="margin-top:14px"><span>Open on</span><select id="start" aria-label="Screen the app opens on"><option value="picks"${S.start !== 'home' ? ' selected' : ''}>Picks (swipe)</option><option value="home"${S.start === 'home' ? ' selected' : ''}>Home</option></select></div>
+   <div class="btns" style="margin-top:12px"><button class="b" data-redo>Redo the first-time setup</button></div>`)}
+  ${sec('look', 'Look', '', `<h4 class="yh">Theme</h4><div class="seg">${[['auto', 'Match my phone'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button data-theme="${v}" aria-pressed="${(S.theme || 'auto') === v}">${l}</button>`).join('')}</div>
+   <h4 class="yh">Accent colour</h4><div class="sws">${ACCENTS.map(([c, n]) => `<button class="swc" data-accent="${c}" style="--c:${c}" aria-label="${n}" aria-pressed="${(S.acc || '#e5383b') === c}"></button>`).join('')}</div>`)}
+  ${sec('data', 'Your data', 'Your lists are stored only on this device.', `
+   <h4 class="yh">Bring in lists from the prototype or another device</h4><p class="meta">Paste a code from the old prototype or from SeenItAll on another device. Lists are combined; nothing here is removed.</p><textarea class="ta" id="imp" placeholder="Paste your code here"></textarea><div class="btns" style="margin-top:8px"><button class="b pri" data-imp>Import</button></div><p class="meta" id="impmsg"></p>
+   <h4 class="yh">Move your lists to another device</h4><p class="meta">Copy this code and paste it into You → Your data on the other device.</p><textarea class="ta" id="exp" readonly>${esc(exportCode())}</textarea><div class="btns" style="margin-top:8px"><button class="b" data-exp>Copy code</button></div><p class="meta" id="expmsg"></p>
+   <div class="btns" style="margin-top:16px"><button class="b" data-tok>Change TMDB token</button><button class="b" data-wipe>Clear all my data</button></div><p class="meta" id="setmsg"></p>`)}
+  <p class="foot">This product uses the TMDB API but is not endorsed or certified by TMDB. Film and TV data and images from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. Streaming availability from JustWatch.</p></div>`;
+  const qa = $('#qa'); qa.addEventListener('input', debounce(() => qaList(qa.value), 300)); qaList('');
+  const pq = $('#pq'); pq.addEventListener('input', debounce(() => pqList(pq.value), 300)); pqList(''); favl();
+  $('#reg').addEventListener('change', e => { S.region = e.target.value; prefChanged(); fillSvc(); });
+  $('#start').addEventListener('change', e => { S.start = e.target.value; save(); });
+  fillSvc();
+}
+function tasteAct(ds) {
+  if (ds.gp) { const g = +ds.gp, v = S.gpref[g] || 0, n = v === 0 ? 1 : v === 1 ? -1 : 0; if (n) S.gpref[g] = n; else delete S.gpref[g]; }
+  else if (ds.mood) S.moods = S.moods.includes(ds.mood) ? S.moods.filter(x => x !== ds.mood) : [...S.moods, ds.mood];
+  else if (ds.era) { const d = +ds.era; S.eras = S.eras.includes(d) ? S.eras.filter(x => x !== d) : [...S.eras, d]; }
+  else if (ds.len !== undefined) S.len = ds.len;
+  else if (ds.subs !== undefined) S.subs = ds.subs === '1';
+  else if (ds.svc) { if (ds.svc === 'any') S.svc = ['any']; else { const id = +ds.svc, s = S.svc.filter(x => x !== 'any'); S.svc = s.includes(id) ? s.filter(x => x !== id) : [...s, id]; if (!S.svc.length) S.svc = ['any']; } }
+  else if (ds.svcmode) S.svcMode = ds.svcmode;
+  else if (ds.theme) { S.theme = ds.theme; save(); applyLook(); return refreshYou(); }
+  else if (ds.accent) { S.acc = ds.accent; save(); applyLook(); return refreshYou(); }
+  prefChanged(); refreshYou();
+}
+function refreshYou() { if (last === 'welcome') return onboard(); const y = window.scrollY; you(); window.scrollTo(0, y); }
+
+/* ---------- first-run setup: only when this device has nothing saved yet ---------- */
+const RANKABLE = ['trending', 'popular', 'cur:bucket', 'greats', 'cur:mind', 'cur:feel', 'cur:cult', 'cur:sleeper', 'cur:dread', 'cur:heist', 'cur:sad', 'cur:tv'];
+const needsSetup = () => !S.onboarded && !S.seen.length && !S.loved.length && !S.watch.length && !S.fav.length;
+let OB = null;
+function onboard() {
+  document.body.classList.add('onb');
+  if (!OB) OB = { step: 0, rank: [] };
+  const st = OB.step, nav = (next = 'Next') => `<div class="obnav">${st ? '<button class="b" data-ob="back">Back</button>' : '<span></span>'}<button class="b pri" data-ob="next">${next}</button></div>`;
+  let body = '';
+  if (st === 0) body = `<h1 class="ttl">What do you watch?</h1><p class="meta">Four quick questions so your first picks feel like yours. Skip anything you like.</p>
+    <h2 class="bh">I mostly watch</h2><div class="seg">${[['', 'Both'], ['m', 'Films'], ['t', 'Series']].map(([k, l]) => `<button data-obkind="${k}" aria-pressed="${S.kind === k}">${l}</button>`).join('')}</div>
+    <h2 class="bh">Moods I usually go for</h2><div class="chips wrap">${MOODS.map(m => `<button class="ch" data-mood="${m[0]}" aria-pressed="${S.moods.includes(m[0])}">${m[1]}</button>`).join('')}</div>
+    <p class="meta" style="margin-top:26px">Already use SeenItAll somewhere else? <button class="lnk" data-ob="import">Bring your lists over instead</button></p>` + nav();
+  else if (st === 1) body = `<h1 class="ttl">Tap what you've seen</h1><p class="meta">Tap once if you've seen it, twice if you loved it, three times to undo. The more you tap, the better your picks.</p><div class="grid obg" id="obg">${skel(12)}</div>` + nav();
+  else if (st === 2) body = `<h1 class="ttl">Where do you watch?</h1><p class="meta">Picks will lean towards what you can stream tonight. You can change this any time in You.</p>
+    <div class="fg" style="margin-top:12px"><span>Region</span>${regionSel('obreg')}</div><div class="chips wrap" id="svcl" style="margin-top:12px"><span class="meta">Loading services…</span></div>` + nav();
+  else body = `<h1 class="ttl">Rank your top 5</h1><p class="meta">Tap the five kinds of row you'd most like at the top of Home, in order. Tap again to remove.</p>
+    <div class="rkl">${RANKABLE.map(id => { const d = rowDefs().find(x => x.id === id); if (!d) return ''; const n = OB.rank.indexOf(id) + 1; return `<button class="rk${n ? ' on' : ''}" data-obrank="${esc(id)}"><b>${n || ''}</b><span>${esc(d.t)}<small>${esc(d.sub)}</small></span></button>`; }).join('')}</div>` + nav('Finish');
+  view.innerHTML = `<div class="pad ob"><div class="obtop"><div class="obdots">${[0, 1, 2, 3].map(i => `<span class="${i <= st ? 'on' : ''}"></span>`).join('')}</div><button class="lnk" data-ob="skip">Skip setup</button></div>${body}</div>`;
+  window.scrollTo(0, 0);
+  if (st === 1) obPosters();
+  if (st === 2) { fillSvc(); $('#obreg').addEventListener('change', e => { S.region = e.target.value; save(); fillSvc(); }); }
+}
+const obCard = it => card(it).replace('data-open=', 'data-obt=');
+async function obPosters() {
+  try {
+    const raw = await Promise.all([1, 2].map(p => disc({ sort_by: 'vote_count.desc' }, p, { sort_by: 'vote_count.desc' }, true)));
+    const list = interleave(raw).filter(it => it && it.p && kindOk(it)).slice(0, 24);
+    if ($('#obg')) $('#obg').innerHTML = list.map(obCard).join('');
+  } catch (e) { if ($('#obg')) $('#obg').innerHTML = errBox(e); }
+}
+function obCycle(key, el) {
+  const it = ITEMS[key]; if (!it) return;
+  if (isLoved(it)) toggle('seen', key); else if (isSeen(it)) toggle('loved', key); else toggle('seen', key);
+  el.outerHTML = obCard(it);
+}
+function obAct(a) {
+  if (a === 'next') { if (OB.step >= 3) return obFinish(); OB.step++; return onboard(); }
+  if (a === 'back') { OB.step = Math.max(0, OB.step - 1); return onboard(); }
+  if (a === 'skip') return obFinish();
+  if (a === 'import') { S.onboarded = true; save(); OB = null; document.body.classList.remove('onb'); location.hash = 'you'; setTimeout(() => { const el = $('#y-data'); if (el) el.scrollIntoView(); }, 300); }
+}
+function obFinish() {
+  if (OB && OB.rank.length) { const o = homeOrder().filter(id => !OB.rank.includes(id)); S.home = Object.assign({}, S.home, { order: [...OB.rank, ...o] }); }
+  S.onboarded = true; S.top = null; DK = null; OB = null; save();
+  document.body.classList.remove('onb'); syncTop();
+  if (location.hash === '#picks') route(true); else location.hash = 'picks';
+}
+
 /* ---------- Picks: full-screen swipe deck ----------
    up/down = next/previous, right = watchlist, left = not interested, tap = trailer.
    The feed mixes many sources at random pages, so it never runs out and never repeats the same order.
@@ -698,47 +920,78 @@ const rnd = n => 1 + Math.floor(Math.random() * n);
 const pickOne = a => a[Math.floor(Math.random() * a.length)];
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 let DK = null, wheelT = 0;
-const deckOk = it => it && it.t && it.p && kindOk(it) && !isSeen(it) && !isNope(it) && !isWatch(it);
+const deckOk = it => it && it.t && it.p && kindOk(it) && !isSeen(it) && !isNope(it) && !isWatch(it) && !isNever(it);
 const kindName = () => S.kind === 'm' ? 'Films' : S.kind === 't' ? 'Series' : 'Films & series';
-function dkAdd(it, why) { if (!it || DK.keys.has(it.key) || !deckOk(it) || !freshPick(it)) return; DK.keys.add(it.key); DK.list.push({ it, why }); }
+/* Titles go into pools by tier (3 = famous and acclaimed ... 1 = niche). The deck is dealt from the pools:
+   the first 40 cards are famous/acclaimed only (falling back to well-known), then well-known titles mix in,
+   and niche ones only after 100 cards. Within a pool, personal picks and your taste rank higher. */
+const newDK = () => ({ pools: { 3: [], 2: [], 1: [] }, list: [], i: 0, keys: new Set(), kind: S.kind });
+const poolSize = () => DK.pools[3].length + DK.pools[2].length;
+function dkAdd(it, why, pers) {
+  if (!it || DK.keys.has(it.key) || !deckOk(it) || !freshPick(it)) return;
+  const t = tier(it); if (!t) return;
+  DK.keys.add(it.key);
+  DK.pools[t].push({ it, why, s: fameScore(it) + prefBoost(it) + (pers ? 1.2 : 0) + Math.random() * .8 });
+}
+function deal(n) {
+  for (let k = 0; k < n; k++) {
+    const d = DK.list.length, w = d < 40 ? [1, 0, 0] : d < 100 ? [.75, .25, 0] : [.55, .3, .15], r = Math.random();
+    const want = r < w[0] ? 3 : r < w[0] + w[1] ? 2 : 1;
+    const t = [want, 3, 2, 1].find(x => DK.pools[x].length && (x > 1 || d >= 100 || !poolSize()));
+    if (!t) return;
+    const p = DK.pools[t]; p.sort((a, b) => b.s - a.s);
+    DK.list.push(p.splice(Math.floor(Math.random() * Math.min(4, p.length)), 1)[0]);
+  }
+}
 function deckSources() {
-  const tag = w => l => l.map(it => [it, w]);
+  const d = DK ? DK.list.length : 0, only = S.svcMode === 'only' && hasSvc();
+  const T = (w, pers) => l => l.map(it => [it, w, pers]);
   const src = [
-    () => disc({ sort_by: 'popularity.desc', 'vote_count.gte': 400, 'vote_average.gte': 6.8 }, rnd(25)).then(tag('Popular and well rated.')),
-    () => disc({ sort_by: 'vote_average.desc', 'vote_average.gte': 7.3, 'vote_count.gte': 200, 'vote_count.lte': 1500 }, rnd(15)).then(tag('A hidden gem: highly rated, not widely seen.')),
-    () => disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 3000 }, rnd(12), { sort_by: 'vote_average.desc', 'vote_count.gte': 1200 }).then(tag('One of the all-time greats.')),
-    () => { const d = pickOne([1960, 1970, 1980, 1990, 2000, 2010, 2020]); return disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 500, 'primary_release_date.gte': d + '-01-01', 'primary_release_date.lte': (d + 9) + '-12-31' }, rnd(4)).then(tag(`A standout from the ${d}s.`)); },
-    () => { const r = pickOne(Object.keys(REGC)); return disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 150, with_origin_country: REGC[r] }, rnd(5)).then(tag(`Acclaimed in ${r}.`)); },
-    () => api('/trending/' + (S.kind === 'm' ? 'movie' : S.kind === 't' ? 'tv' : 'all') + '/day', { page: rnd(5) }).then(r => r.results.map(x => mk(x, S.kind || null)).filter(Boolean)).then(tag('Trending today.')),
-    () => Promise.all(shuffle(CUR.filter(c => !S.kind || c.k === S.kind)).slice(0, 8).map(c => resolveCur(c).then(it => it ? [it, `Hand-picked for our ${(SH.find(s => s[3](c)) || ['', 'favourites'])[1]} shelf.`] : null).catch(() => null))).then(a => a.filter(Boolean))
+    () => disc({ sort_by: 'popularity.desc', 'vote_count.gte': 2000, 'vote_average.gte': 6.8 }, rnd(15), { sort_by: 'popularity.desc', 'vote_count.gte': 500, 'vote_average.gte': 7.2 }).then(T('Popular and acclaimed.')),
+    () => disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 4000 }, rnd(10), { sort_by: 'vote_average.desc', 'vote_count.gte': 1000 }).then(T('One of the all-time greats.')),
+    () => disc({ sort_by: 'popularity.desc', 'vote_count.gte': 600, 'vote_average.gte': 7, 'primary_release_date.gte': (new Date().getFullYear() - 3) + '-01-01' }, rnd(3)).then(T('Recent and acclaimed.')),
+    () => { const e = S.eras.length ? pickOne(S.eras) : pickOne(ERAS.slice(2)); return disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 1500, 'primary_release_date.gte': e + '-01-01', 'primary_release_date.lte': (e + 9) + '-12-31' }, rnd(3)).then(T(`A classic from the ${e}s.`, S.eras.includes(e))); }
   ];
-  const aff = genreAff();
-  if (aff.length) { const f = () => { const g = pickOne(aff); return genreDisc(g, rnd(8)).then(tag(`More ${GNAME[g]}, one of your most-watched genres.`)); }; src.push(f, f); }
-  const seeds = S.loved.length ? S.loved : S.seen;
-  if (seeds.length) { const f = () => { const s = S.items[pickOne(seeds)]; return s ? recsFor(s).then(tag(`Because you ${S.loved.includes(s.key) ? 'loved' : 'watched'} ${s.t}.`)) : Promise.resolve([]); }; src.push(f, f); }
-  return src;
+  const personal = [];
+  if (S.moods.length) personal.push(() => { const m = MOODS.find(x => x[0] === pickOne(S.moods)); return disc({ with_genres: m[2].join('|'), sort_by: 'popularity.desc', 'vote_count.gte': 1500, 'vote_average.gte': 6.8 }, rnd(6)).then(T(`For when you want something ${m[1].toLowerCase()}.`, true)); });
+  const likes = [...Object.keys(S.gpref).filter(g => S.gpref[g] > 0).map(Number), ...genreAff()];
+  if (likes.length) personal.push(() => { const g = pickOne(likes); return disc({ with_genres: g, sort_by: 'popularity.desc', 'vote_count.gte': 1200, 'vote_average.gte': 6.8 }, rnd(6)).then(T(`More ${GNAME[g] || 'of what you like'}.`, true)); });
+  ((S.auto && S.auto.rows) || []).filter(a => a.kind === 'kw' || a.kind === 'gp').forEach(a => personal.push(() => (a.kind === 'kw' ? disc({ with_keywords: a.kw, sort_by: 'popularity.desc', 'vote_count.gte': 800 }, rnd(3), { with_keywords: a.kw, sort_by: 'popularity.desc', 'vote_count.gte': 150 }) : disc({ with_genres: `${a.a},${a.b}`, sort_by: 'popularity.desc', 'vote_count.gte': 800 }, rnd(4))).then(T(`Made for you: ${a.t.toLowerCase()}.`, true))));
+  if (hasSvc()) { const f = () => disc(Object.assign({ sort_by: 'popularity.desc', 'vote_count.gte': 1000, 'vote_average.gte': 6.8 }, svcP()), rnd(8)).then(T('On your services tonight.', true)); personal.push(f, f); }
+  if (!only) {
+    const seeds = S.loved.length ? S.loved : S.seen;
+    if (seeds.length) { const f = () => { const s = S.items[pickOne(seeds)]; return s ? recsFor(s).then(T(`Because you ${S.loved.includes(s.key) ? 'loved' : 'watched'} ${s.t}.`, true)) : Promise.resolve([]); }; personal.push(f, f); }
+    src.push(() => api('/trending/' + (S.kind === 'm' ? 'movie' : S.kind === 't' ? 'tv' : 'all') + '/day', { page: rnd(3) }).then(r => r.results.map(x => mk(x, S.kind || null)).filter(Boolean)).then(T('Trending today.')));
+  }
+  if (d >= 80) {
+    src.push(() => disc({ sort_by: 'vote_average.desc', 'vote_average.gte': 7.3, 'vote_count.gte': 300, 'vote_count.lte': 1500 }, rnd(10)).then(T('A hidden gem: highly rated, less widely seen.')));
+    src.push(() => { const r = pickOne(Object.keys(REGC)); return disc({ sort_by: 'popularity.desc', 'vote_count.gte': 400, 'vote_average.gte': 7, with_origin_country: REGC[r] }, rnd(4)).then(T(`Acclaimed in ${r}.`)); });
+    if (!only) src.push(() => Promise.all(shuffle(CUR.filter(c => !S.kind || c.k === S.kind)).slice(0, 8).map(c => resolveCur(c).then(it => it ? [it, `Hand-picked for our ${(SH.find(s => s[3](c)) || ['', 'favourites'])[1]} shelf.`] : null).catch(() => null))).then(a => a.filter(Boolean)));
+  }
+  return [...src, ...personal, ...personal];
 }
 function deckFill() {
   const my = DK;
   return my.fillP || (my.fillP = (async () => {
-    let r = []; try { r = await recs(); } catch (e) {}
-    /* best personal picks first, but shuffled in small groups so the order differs every time */
-    const top = r.slice(0, 36);
-    for (let i = 0; i < top.length; i += 6) shuffle(top.slice(i, i + 6)).forEach(t => dkAdd(t.it, t.why));
-    try { shuffle(await trending()).forEach(it => dkAdd(it, 'Trending this week.')); } catch (e) { if (e.auth) authFail(); }
-    if (my.list.length < 20) await deckMore();
+    if (!(S.svcMode === 'only' && hasSvc())) {
+      let r = []; try { r = await recs(); } catch (e) {}
+      r.slice(0, 60).forEach(t => dkAdd(t.it, t.why, true));
+      try { (await trending()).forEach(it => dkAdd(it, 'Trending this week.')); } catch (e) { if (e.auth) authFail(); }
+    }
+    await deckMore(); if (poolSize() < 30) await deckMore();
+    if (DK === my) deal(12);
   })());
 }
 async function deckMore() {
   const my = DK; if (!my || my.busy) return;
   my.busy = true;
   try {
-    for (let tries = 0; tries < 5; tries++) {
+    for (let tries = 0; tries < 4; tries++) {
+      const before = poolSize();
       const res = await Promise.all(shuffle(deckSources()).slice(0, 3).map(f => f().catch(() => [])));
       if (DK !== my) return;
-      const before = my.list.length;
-      shuffle(interleave(res)).forEach(([it, w]) => dkAdd(it, w));
-      if (my.list.length - before >= 8) break;
+      res.flat().forEach(([it, w, p]) => dkAdd(it, w, p));
+      if (poolSize() - before >= 12) break;
     }
   } finally { my.busy = false; }
 }
@@ -754,7 +1007,7 @@ function deck() {
   if (!el) { el = document.createElement('div'); el.id = 'deck'; el.className = 'deck'; document.body.appendChild(el); el.addEventListener('wheel', e => { if (!sheet.hidden || Math.abs(e.deltaY) < 25 || Date.now() - wheelT < 650) return; wheelT = Date.now(); deckMove(e.deltaY > 0 ? 1 : -1); }, { passive: true }); }
   el.innerHTML = `<div class="dkst" id="dkst"><div class="dkload">Finding your picks…</div></div><div class="dktop"><span class="dkh">${LOGO}Picks</span><button class="dkkind" data-dk="kind" aria-label="Switch between films, series or both">${kindName()}</button></div><div class="dkui">${dkUI()}</div><button class="dkbar" data-dk="home" aria-label="Browse everything" title="Browse everything">${I.grid}</button><div class="dkt" id="dkt" hidden></div>${S.deckHint ? '' : dkHint()}`;
   deckGestures($('#dkst'));
-  if (!DK || DK.kind !== S.kind) DK = { list: [], i: 0, keys: new Set(), kind: S.kind };
+  if (!DK || DK.kind !== S.kind) DK = newDK();
   const my = DK;
   deckFill().then(() => { if (DK === my && last === 'picks') renderDk(0); });
 }
@@ -762,9 +1015,10 @@ const curCard = () => $('#dkst .dkcard.cur'), nxCard = () => $('#dkst .dkcard.nx
 /* dir: 1 = came from below (already promoted from behind), -1 = slides in from above, 0 = fade in */
 function renderDk(dir = 0) {
   const st = $('#dkst'); if (!st || !DK) return;
+  if (DK.list.length - DK.i < 8) deal(10);
   while (DK.i < DK.list.length && !deckOk(DK.list[DK.i].it)) DK.list.splice(DK.i, 1);
   let j = DK.i + 1; while (j < DK.list.length && !deckOk(DK.list[j].it)) DK.list.splice(j, 1);
-  if (DK.i >= DK.list.length - 6 && !DK.busy) { const my = DK; deckMore().then(() => { if (DK !== my || last !== 'picks') return; if (!curCard()) renderDk(0); else if (!nxCard() && DK.list[DK.i + 1]) curCard().insertAdjacentHTML('beforebegin', dkCard(DK.list[DK.i + 1], 'nx')); }); }
+  if (poolSize() < 25 && !DK.busy) { const my = DK; deckMore().then(() => { if (DK !== my || last !== 'picks') return; if (DK.list.length - DK.i < 8) deal(10); if (!curCard()) renderDk(0); else if (!nxCard() && DK.list[DK.i + 1]) curCard().insertAdjacentHTML('beforebegin', dkCard(DK.list[DK.i + 1], 'nx')); }); }
   const e = DK.list[DK.i], n = DK.list[DK.i + 1];
   if (!e) { st.innerHTML = DK.busy ? '<div class="dkload">Finding more picks…</div>' : '<div class="dkload"><p>You\'ve seen every pick for now. More appear as the hour passes.</p><button class="b pri" data-dk="home">Browse everything</button></div>'; return; }
   st.innerHTML = (n ? dkCard(n, 'nx') : '') + dkCard(e, 'cur');
@@ -881,12 +1135,13 @@ async function topTen() {
   keep.forEach(t => { if (!ITEMS[t.it.key]) ITEMS[t.it.key] = Object.assign({}, t.it); });
   if (keep.length >= 10) return keep.slice(0, 10);
   let cand = [];
-  try { cand = (await recs()).slice(0, 80).map(t => ({ it: t.it, why: t.why, s: t.s + (t.it.r || 0) / 4 + Math.log10(Math.max(10, t.it.vc || 10)) / 4 })); } catch (e) {}
-  if (cand.length < 15) {
-    const [a, b] = await Promise.all([trending().catch(() => []), disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 4000 }, 1, { sort_by: 'vote_average.desc', 'vote_count.gte': 1500 }).catch(() => [])]);
-    cand = cand.concat(a.map(it => ({ it, why: 'Trending this week.', s: (it.r || 0) / 4 })), b.map(it => ({ it, why: 'One of the all-time greats.', s: (it.r || 0) / 4 - .2 })));
+  const good = it => ok(it) && tier(it) >= 2 && !isNever(it) && !isWatch(it);
+  try { cand = (await recs()).slice(0, 100).filter(t => good(t.it)).map(t => ({ it: t.it, why: t.why, s: t.s * .6 + fameScore(t.it) + 1 })); } catch (e) {}
+  if (cand.length < 20) {
+    const [a, b, c] = await Promise.all([trending().catch(() => []), disc({ sort_by: 'popularity.desc', 'vote_count.gte': 2000, 'vote_average.gte': 7 }, 1, { sort_by: 'popularity.desc', 'vote_count.gte': 500, 'vote_average.gte': 7.5 }).catch(() => []), disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 6000 }, 1, { sort_by: 'vote_average.desc', 'vote_count.gte': 1500 }).catch(() => [])]);
+    cand = cand.concat(a.filter(good).map(it => ({ it, why: 'Trending this week.', s: fameScore(it) + prefBoost(it) })), b.filter(good).map(it => ({ it, why: 'Popular and acclaimed.', s: fameScore(it) + prefBoost(it) })), c.filter(good).map(it => ({ it, why: 'One of the all-time greats.', s: fameScore(it) + prefBoost(it) - .3 })));
   }
-  for (const c of cand.sort((x, y) => y.s - x.s)) { if (keep.length >= 10) break; if (ok(c.it) && !keep.some(k => k.it.key === c.it.key)) keep.push({ it: packIt(c.it), why: c.why }); }
+  for (const c of cand.sort((x, y) => y.s - x.s)) { if (keep.length >= 10) break; if (!keep.some(k => k.it.key === c.it.key)) keep.push({ it: packIt(c.it), why: c.why }); }
   S.top = { day: today, kind: S.kind, list: keep }; saveQuiet();
   return keep;
 }
@@ -895,14 +1150,16 @@ async function topTen() {
 let last = '', ready = Promise.resolve();
 async function route(force) {
   if (!S.token) { last = 'setup'; setTabs(''); return setup(); }
-  const v = (location.hash || '#home').slice(1);
-  const r = ['home', 'discover', 'browse', 'foryou', 'library', 'picks'].includes(v) ? v : 'home';
+  let v = (location.hash || '#home').slice(1); if (v === 'library') v = 'you';
+  let r = ['home', 'discover', 'browse', 'foryou', 'you', 'picks', 'edithome', 'welcome'].includes(v) ? v : 'home';
+  if (needsSetup() && r !== 'you') r = 'welcome';
+  if (r !== 'welcome') document.body.classList.remove('onb');
   if (r === last && !force) return;
   const y = r === last ? window.scrollY : 0; last = r; setTabs(r);
   if (r !== 'picks') { const dk = $('#deck'); if (dk) dk.remove(); document.body.classList.remove('decking'); }
   try { await ready; } catch (e) { if (e.auth) { S.token = ''; save(); return setup('TMDB rejected the saved token. Paste a new one.'); } view.innerHTML = `<div class="pad">${errBox(e)}</div>`; ready = loadGenres(); return; }
   LOAD.clear(); io.disconnect();
-  ({ home, discover, browse, foryou, library, picks: deck })[r]();
+  ({ home, discover, browse, foryou, you, picks: deck, edithome: editHome, welcome: onboard })[r]();
   window.scrollTo(0, y);
 }
 function setTabs(r) { document.querySelectorAll('#tabs a').forEach(a => { if (a.dataset.tab === r) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }); }
@@ -920,6 +1177,15 @@ document.addEventListener('click', e => {
   if (ds.close !== undefined) return closeD();
   if (ds.dk) return deckAct(ds.dk);
   if (ds.go) { location.hash = ds.go; return; }
+  if (ds.rowmenu) return rowMenu(ds.rowmenu);
+  if (ds.rm) return rowAct(ds.rm, ds.rid);
+  if (ds.er) return editAct(ds.er, ds.rid);
+  if (ds.ob) return obAct(ds.ob);
+  if (ds.obt) return obCycle(ds.obt, t);
+  if (ds.obrank) { const i = OB.rank.indexOf(ds.obrank); if (i >= 0) OB.rank.splice(i, 1); else if (OB.rank.length < 5) OB.rank.push(ds.obrank); return onboard(); }
+  if (ds.obkind !== undefined) { S.kind = ds.obkind; save(); syncTop(); return onboard(); }
+  if (ds.redo !== undefined) { OB = null; location.hash = 'welcome'; return; }
+  if (ds.gp || ds.mood || ds.era || ds.len !== undefined || ds.subs !== undefined || ds.svc || ds.svcmode || ds.theme || ds.accent) return tasteAct(ds);
   if (ds.act) {
     toggle(ds.act, ds.id); dirty = true;
     if (!sheet.hidden) { panel.querySelectorAll('[data-act]').forEach(b => b.setAttribute('aria-pressed', String(S[b.dataset.act].includes(b.dataset.id)))); return; }
@@ -948,12 +1214,12 @@ document.addEventListener('click', e => {
   if (ds.more !== undefined) { D.page++; t.disabled = true; t.textContent = 'Loading…'; return results(true); }
   if (ds.clear !== undefined) { D = Object.assign(freshD(), { sort: D.sort }); return discover(); }
   if (ds.showseen !== undefined) { S.hide = false; save(); syncTop(); return results(); }
-  if (ds.lib) { S.lib = ds.lib; save(); return library(); }
+  if (ds.lib) { S.lib = ds.lib; save(); return refreshYou(); }
   if (ds.imp !== undefined) { const v = $('#imp').value; if (v.trim()) runImport(v); return; }
   if (ds.exp !== undefined) { const ta = $('#exp'), m = $('#expmsg'); const fb = () => { ta.focus(); ta.select(); if (m) m.textContent = 'Selected. Copy it with your device\'s copy option.'; }; if (navigator.clipboard) navigator.clipboard.writeText(ta.value).then(() => { if (m) m.textContent = 'Copied. Now paste it into Library on your other device.'; }, fb); else fb(); return; }
   if (ds.tok !== undefined) { S.token = ''; memo.clear(); save(); return route(true); }
   if (ds.wipe !== undefined) {
-    if (t.dataset.armed) { const tok = S.token, reg = S.region; S = { token: tok, region: reg, seen: [], loved: [], watch: [], nope: [], fav: [], items: {}, hide: true, kind: '', lib: 'watch', start: S.start, deckHint: S.deckHint }; DK = null; save(); syncTop(); return library(); }
+    if (t.dataset.armed) { const tok = S.token, reg = S.region; S = { token: tok, region: reg, seen: [], loved: [], watch: [], nope: [], fav: [], items: {}, hide: true, kind: '', lib: 'watch', start: S.start, deckHint: S.deckHint, moods: [], gpref: {}, eras: [], len: '', subs: true, svc: ['any'], svcMode: 'prefer', home: null, theme: S.theme, acc: S.acc, auto: null, autoSeen: [], onboarded: false }; DK = null; OB = null; save(); syncTop(); return route(true); }
     t.dataset.armed = '1'; t.textContent = 'Tap again to clear everything'; return;
   }
 });
@@ -969,7 +1235,7 @@ document.addEventListener('keydown', e => {
 window.addEventListener('hashchange', () => route());
 window.addEventListener('storage', e => { if (e.key === KEY) location.reload(); });
 
-syncTop();
+applyLook(); syncTop();
 if (S.token) ready = loadGenres();
 if (S.token && !location.hash && S.start !== 'home') history.replaceState(null, '', '#picks');
 route(true);
