@@ -772,7 +772,8 @@ function addRow(id) {
   route(true);
   setTimeout(() => { const el = view.querySelector(`[data-rid="${CSS.escape(id)}"]`); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('swapin'); } }, 80);
 }
-/* press and hold a row title, then drag. While dragging, every row folds to its banner so moving is quick. */
+/* press and hold a row title, then drag. Only that row folds into a small floating card (like an album);
+   a thin line shows where it will land. The other rows stay put. */
 let drag = null;
 function homeDrag() {
   if (view.dataset.dragInit) return; view.dataset.dragInit = '1';
@@ -783,23 +784,29 @@ function homeDrag() {
   };
   function lift() {
     if (!drag) return; drag.live = true; if (navigator.vibrate) navigator.vibrate(12);
-    const before = drag.sec.getBoundingClientRect().top;
-    document.body.classList.add('reorder'); drag.sec.classList.add('dragging');
-    window.scrollBy(0, drag.sec.getBoundingClientRect().top - before);
+    const sec = drag.sec, img = sec.querySelector('.row img'), t = sec.querySelector('.shh h2').textContent;
+    const g = document.createElement('div'); g.className = 'ghost';
+    g.innerHTML = `<span class="gth">${img ? `<img src="${esc(img.src)}" alt="">` : ''}</span><b>${esc(t)}</b>${I.edit}`;
+    g.style.top = (drag.y - 32) + 'px'; document.body.appendChild(g); drag.g = g;
+    requestAnimationFrame(() => g.classList.add('on'));
+    sec.style.height = sec.offsetHeight + 'px'; void sec.offsetHeight; sec.classList.add('drop'); sec.style.height = '';
   }
   const move = (x, y) => {
     if (!drag) return false;
     if (!drag.live) { if (Math.hypot(x - drag.x, y - drag.y) > 8) { clearTimeout(drag.t); drag = null; } return false; }
-    for (const s of view.querySelectorAll('.sh.bn')) { if (s === drag.sec) continue; const r = s.getBoundingClientRect(); if (y > r.top && y < r.bottom) { if (y < r.top + r.height / 2) s.before(drag.sec); else s.after(drag.sec); break; } }
-    if (y < 90) window.scrollBy(0, -14); else if (y > innerHeight - 90) window.scrollBy(0, 14);
+    drag.g.style.top = (y - 32) + 'px'; drag.y = y;
+    for (const s of view.querySelectorAll('.sh.bn')) { if (s === drag.sec) continue; const r = s.getBoundingClientRect(); if (y > r.top && y < r.bottom) { if (y < r.top + r.height / 2) { if (s.previousElementSibling !== drag.sec) s.before(drag.sec); } else if (s.nextElementSibling !== drag.sec) s.after(drag.sec); break; } }
+    if (y < 110) window.scrollBy(0, -10); else if (y > innerHeight - 110) window.scrollBy(0, 10);
     return true;
   };
   const end = () => {
     if (!drag) return; clearTimeout(drag.t); const d = drag; drag = null; if (!d.live) return;
-    d.sec.classList.remove('dragging'); document.body.classList.remove('reorder');
+    const sec = d.sec, g = d.g, to = sec.getBoundingClientRect().top;
+    g.style.top = (to - 26) + 'px'; g.classList.remove('on'); setTimeout(() => g.remove(), 260);
+    sec.classList.remove('drop'); const h = sec.scrollHeight; sec.style.height = '6px'; void sec.offsetHeight;
+    sec.style.height = h + 'px'; setTimeout(() => { sec.style.height = ''; }, 320);
     const ids = [...view.querySelectorAll('.sh.bn')].map(s => s.dataset.rid);
     setHome({ order: [...ids, ...homeOrder().filter(x => !ids.includes(x))] }); SHOWN_ROWS = ids;
-    d.sec.scrollIntoView({ block: 'center' }); d.sec.classList.remove('swapin'); void d.sec.offsetWidth; d.sec.classList.add('swapin');
   };
   view.addEventListener('touchstart', e => { if (e.touches.length === 1) start(e.touches[0].clientX, e.touches[0].clientY, e.target); }, { passive: true });
   view.addEventListener('touchmove', e => { if (drag && move(e.touches[0].clientX, e.touches[0].clientY)) e.preventDefault(); }, { passive: false });

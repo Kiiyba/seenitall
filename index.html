@@ -190,25 +190,29 @@ select{font:15px Inter,sans-serif;color:var(--ink);background:var(--card);border
 .hidc{display:flex;flex-direction:column;gap:6px}
 .b.sm{min-height:36px;padding:0 12px;font-size:14px;justify-content:center}
 .b.sm svg{width:16px;height:16px}
-/* Home banners */
-.sh.bn{margin:14px var(--gut) 0;padding:12px 0 14px;border-radius:20px;background:var(--card);transition:background .2s,box-shadow .2s,transform .2s}
-.sh.bn .shh{padding:0 8px 0 16px;margin-bottom:10px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
-.sh.bn .shh h2{font-size:18px}
-.sh.bn .row{padding:2px 16px 4px;scroll-padding-inline:16px}
-.bctl{display:flex;gap:2px;flex:none}
-.bi{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:var(--mute);transition:background .15s,color .15s,transform .15s}
-.bi:active{background:var(--line);transform:scale(.9)}
-.bi[data-eye][aria-pressed=false]{color:var(--acc)}
-.sh.bn.min{padding:10px 0}
-.sh.bn.min .shh{margin:0}
-.sh.bn.min .shh p,.sh.bn.min .row,.sh.bn.min .lnk{display:none}
-.sh.bn.min h2{color:var(--mute)}
-body.reorder .sh.bn .row,body.reorder .sh.bn .shh p,body.reorder .sh.bn .bctl,body.reorder .sh.bn .lnk{display:none}
-body.reorder .sh.bn{padding:12px 0;margin-top:8px}
-body.reorder .sh.bn .shh{margin:0}
-body.reorder .hero,body.reorder #morepicks,body.reorder .addrow{opacity:.35}
-.sh.bn.dragging{background:var(--accSoft);box-shadow:0 12px 30px rgba(0,0,0,.25);transform:scale(1.03);position:relative;z-index:5}
-.sh.bn.dragging .shh{cursor:grabbing}
+/* Home rows: open layout, small fold + shuffle controls beside each title */
+.sh.bn{transition:height .3s cubic-bezier(.2,.8,.2,1)}
+.sh.bn .shh{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
+.bctl{display:flex;gap:0;flex:none;margin-left:2px}
+.bi{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--mute);opacity:.75;transition:opacity .2s,background .2s,transform .2s,color .2s}
+.bi svg{width:17px;height:17px}
+.bi:hover{opacity:1}
+.bi:active{background:var(--card);transform:scale(.88)}
+.bi[data-eye][aria-pressed=false]{color:var(--acc);opacity:1}
+.sh.bn .shh p,.sh.bn .lnk{transition:opacity .25s}
+.sh.bn .row{max-height:420px;transition:max-height .38s cubic-bezier(.2,.8,.2,1),opacity .28s,padding .38s;overflow-y:hidden}
+.sh.bn.min .row{max-height:0;opacity:0;padding-top:0;padding-bottom:0}
+.sh.bn.min .shh{margin-bottom:0}
+.sh.bn.min .shh p,.sh.bn.min .lnk{opacity:0;pointer-events:none;height:0;margin:0}
+.sh.bn.min h2{color:var(--mute);font-size:17px}
+.sh.bn.drop{height:6px;margin:12px var(--gut);border-radius:3px;background:var(--acc);overflow:hidden;opacity:.75}
+.sh.bn.drop>*{visibility:hidden}
+.ghost{position:fixed;z-index:60;left:var(--gut);right:var(--gut);display:flex;align-items:center;gap:12px;padding:8px 16px 8px 8px;border-radius:18px;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 18px 44px rgba(0,0,0,.28);pointer-events:none;opacity:0;transform:scale(.9);transition:opacity .22s,transform .22s,top .25s cubic-bezier(.2,.8,.2,1)}
+.ghost.on{opacity:1;transform:scale(1);transition:opacity .22s,transform .22s}
+.ghost b{flex:1;font-size:16px}
+.ghost>svg{color:var(--mute)}
+.gth{width:48px;height:48px;border-radius:10px;overflow:hidden;background:var(--card);flex:none;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.gth img{width:100%;height:100%;object-fit:cover;display:block}
 .swapin{animation:swapin .45s cubic-bezier(.2,.8,.2,1)}
 @keyframes swapin{from{opacity:0;transform:translateY(10px) scale(.98)}}
 .addrow{display:flex;flex-direction:column;align-items:center;gap:8px;margin:34px 0 28px;color:var(--mute);font-size:14px}
@@ -367,7 +371,7 @@ body.decking .top,body.decking .tabs,body.decking .view{display:none}
   <a href="#you" data-tab="you"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>You</a>
 </nav>
 <div class="sheet" id="sheet" hidden><div class="panel" id="panel" role="dialog" aria-modal="true" aria-label="Details" tabindex="-1"></div></div>
-<script src="data.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="data.js?v=11"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>
