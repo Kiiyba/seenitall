@@ -37,14 +37,14 @@ const curScore = c => c.lb ? c.lb * 2 : c.im;
 
 const has = t => f => f.tags.includes(t);
 const SH = [
- ['bucket','Bucket list','The ones people mean when they say you have to',has('bucket')],
+ ['bucket','Bucket list','The ones everyone says you have to see',has('bucket')],
  ['sleeper','Sleeper hits','Small releases that found their audience later',has('sleeper')],
  ['kr','Korean cinema','Twisty, genre-bending and rarely predictable',f=>f.c==='KR'],
  ['dread','Slow-burn dread','Actual horror, patiently built',f=>f.g.includes('horror')&&f.tags.includes('slow')],
  ['cult','Cult classics','Loved loudly by the people who found them',has('cult')],
  ['short','Under 95 minutes','For when it is already late',f=>f.k==='m'&&f.r<95],
  ['mind','Mind-benders','You will want to talk about these afterwards',has('mind')],
- ['oz','Australia and New Zealand','Outback dread, suburban crime, deadpan comedy',f=>f.reg==='Australia & NZ'],
+ ['oz','Australia & NZ','Outback dread, suburban crime, deadpan comedy',f=>f.reg==='Australia & NZ'],
  ['neon','Neon noir','Night streets and bad decisions',has('neon')],
  ['under','Underrated','Better than their reputation',has('under')],
  ['sad','Quietly devastating','Bring tissues, not explosions',has('sad')],
@@ -63,7 +63,7 @@ const SH = [
  ['old','Before 1970','Old films that still hit hard',f=>f.y<1970],
  ['cheap','Made for pocket change','Big ideas, tiny budgets',has('cheap')],
  ['revenge','Revenge stories','Served cold, mostly',has('revenge')],
- ['tv','Series worth the commitment','Worth giving up a few weekends for',f=>f.k==='t'],
+ ['tv','Series worth bingeing','Worth giving up a few weekends for',f=>f.k==='t'],
  ['epic','Clear the evening','Two and a half hours or more',f=>f.k==='m'&&f.r>=150]
 ];
 const SHM = {}; SH.forEach(s => SHM[s[0]] = s);
@@ -291,7 +291,20 @@ function poster(it) {
   const img = it.p ? `<img src="${IMG}${Q().card}${esc(it.p)}" alt="" loading="lazy" decoding="async" onerror="this.parentNode.classList.remove('hi');this.remove()">` : '';
   return `<div class="p m${h % 4}${img ? ' hi' : ''}" style="--a:${pal[0]};--b:${pal[1]};--c:${pal[2]};--ang:${150 + h % 50}deg">${img}<span class="pc">${esc(it.y || '')}</span>${bd ? '<span class="bd">' + bd + '</span>' : ''}<span class="pt">${esc(it.t)}</span></div>`;
 }
-const card = it => `<button class="cd" data-open="${esc(it.key)}" aria-label="${esc(it.t)}${it.y ? ', ' + esc(it.y) : ''}">${poster(it)}<span class="cm">${esc(it.y || '')}${it.r ? ` · <b>${it.r.toFixed(1)}</b>` : ''}${it.k === 't' ? ' · Series' : ''}</span></button>`;
+/* no "…": a line that doesn't fit shrinks a little; only as a last resort does a title wrap */
+const shortT = t => { const i = t.indexOf(': '); return i > 2 && t.length > 22 ? t.slice(i + 2) : t; };
+function fitText(root) {
+  (root || document).querySelectorAll('.shh h2, .shh p, .ytx small, .ytx b, .cm').forEach(el => {
+    el.style.fontSize = ''; el.style.whiteSpace = '';
+    if (!el.clientWidth || el.scrollWidth <= el.clientWidth + 1) return;
+    const base = parseFloat(getComputedStyle(el).fontSize), min = base * (el.tagName === 'H2' ? .72 : .84);
+    let f = base; while (el.scrollWidth > el.clientWidth + 1 && f > min) { f -= .5; el.style.fontSize = f + 'px'; }
+    if (el.scrollWidth > el.clientWidth + 1) el.style.whiteSpace = 'normal';
+  });
+}
+const refit = debounce(() => fitText(view), 150);
+addEventListener('resize', refit); if (document.fonts) document.fonts.ready.then(refit);
+const card = it => `<button class="cd" data-open="${esc(it.key)}" aria-label="${esc(it.t)}${it.y ? ', ' + esc(it.y) : ''}">${poster(it)}<span class="cm">${esc(it.y || '')}${it.r ? ` · <b>${it.r.toFixed(1)}</b>` : ''}${it.k === 't' ? ' · TV' : ''}</span></button>`;
 const skel = n => '<div class="sk"></div>'.repeat(n);
 const head = (id, title, sub, more) => `<div class="shh"><div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${more ? `<button class="lnk" ${more}>See all</button>` : ''}<button class="arr" data-sc="-1" aria-label="Scroll left">${I.l}</button><button class="arr" data-sc="1" aria-label="Scroll right">${I.r}</button></div>`;
 
@@ -305,7 +318,7 @@ function lazyShelf(title, sub, loader, more, min = 4, id) {
     try {
       const items = visible(await loader());
       if (items.length < min) { el.remove(); return; }
-      el.querySelector('.row').innerHTML = items.slice(0, 30).map(card).join('');
+      el.querySelector('.row').innerHTML = items.slice(0, 30).map(card).join(''); fitText(el);
     } catch (e) { if (e.auth) return authFail(); el.remove(); }
   });
   return `<section class="sh" id="${id}" data-lazy>${head(id, title, sub, more)}<div class="row" tabindex="0">${skel(6)}</div></section>`;
@@ -344,7 +357,7 @@ async function computeRecs() {
   const seeds = seedKeys.map(k => S.items[k]).filter(Boolean), verb = S.loved.length ? 'loved' : 'watched';
   const tally = new Map();
   const add = (it, w, why, ws) => { if (!it) return; const t = tally.get(it.key) || { it, s: 0, why: '', ws: -1 }; t.s += w; if (ws > t.ws) { t.ws = ws; t.why = why; } tally.set(it.key, t); };
-  await Promise.all(seeds.map(async s => { try { (await recsFor(s)).forEach((it, i) => add(it, 1 + (20 - i) / 20, `Because you ${verb} ${s.t}.`, 1 + (20 - i) / 20)); } catch (e) {} }));
+  await Promise.all(seeds.map(async s => { try { (await recsFor(s)).forEach((it, i) => add(it, 1 + (20 - i) / 20, `Because you ${verb} ${shortT(s.t)}.`, 1 + (20 - i) / 20)); } catch (e) {} }));
   await Promise.all(S.fav.slice(0, 8).map(async f => { try { (await personCredits(f.id, f.d)).slice(0, 20).forEach((it, i) => add(it, 1.6 - i / 40, `Because ${f.n} is one of your favourites.`, 5)); } catch (e) {} }));
   /* genres the user keeps rejecting count against a title */
   return [...tally.values()].filter(t => !S.seen.includes(t.it.key) && !S.nope.includes(t.it.key) && !isNever(t.it))
@@ -729,7 +742,7 @@ function rowDefs() {
   const loved = S.loved.map(k => S.items[k]).filter(Boolean).reverse(), aff = genreAff();
   const trendP = p => api('/trending/' + (S.kind === 'm' ? 'movie' : S.kind === 't' ? 'tv' : 'all') + '/week', { page: p }).then(r => r.results.map(x => mk(x, S.kind || null)).filter(Boolean));
   const recsP = (s, p) => api(`/${s.k === 't' ? 'tv' : 'movie'}/${s.id}/recommendations`, { page: p }).then(r => r.results.map(x => mk(x, x.media_type ? null : s.k)).filter(Boolean));
-  [0, 1, 2].forEach(i => { const s = loved[i]; if (s) lz('because' + i, 'For you', 'Because you loved ' + s.t, 'From people who loved it too', p => recsP(s, p)); });
+  [0, 1, 2].forEach(i => { const s = loved[i]; if (s) lz('because' + i, 'For you', shortT(s.t), 'Because you loved it: picks from its fans', p => recsP(s, p)); });
   [0, 1, 2].forEach(i => { const g = aff[i]; if (g != null && GNAME[g]) lz('aff' + i, 'For you', GNAME[g], 'One of your most-watched genres', p => genreDisc(g, p)); });
   if (S.fav.length) lz('fav', 'For you', 'From your favourite people', S.fav.slice(0, 3).map(f => f.n).join(', ') + (S.fav.length > 3 ? ' and more' : ''), async () => interleave(await Promise.all(S.fav.map(f => personCredits(f.id, f.d).catch(() => [])))), { paged: false, min: 2 });
   ((S.auto && S.auto.rows) || []).forEach(a => {
@@ -739,7 +752,7 @@ function rowDefs() {
   lz('trending', 'Live', 'Trending this week', 'What everyone is watching right now', trendP);
   lz('gems', 'Live', 'Hidden gems', 'Highly rated, not widely seen', p => disc({ sort_by: 'vote_average.desc', 'vote_average.gte': 7.3, 'vote_count.gte': 200, 'vote_count.lte': 1500 }, p));
   lz('fresh', 'Live', 'New and acclaimed', 'Well reviewed from the last 12 months', p => disc({ sort_by: 'popularity.desc', 'primary_release_date.gte': yearAgo, 'primary_release_date.lte': today, 'vote_average.gte': 7, 'vote_count.gte': 80 }, p));
-  lz('greats', 'Live', 'All-time greats you haven\'t seen', 'The most loved titles on TMDB', p => disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 8000 }, p, { sort_by: 'vote_average.desc', 'vote_count.gte': 3000 }));
+  lz('greats', 'Live', 'All-time greats', 'The most loved titles you haven\'t seen yet', p => disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 8000 }, p, { sort_by: 'vote_average.desc', 'vote_count.gte': 3000 }));
   lz('popular', 'Live', 'Popular right now', 'Big, well-liked and everywhere', p => disc({ sort_by: 'popularity.desc', 'vote_count.gte': 1000, 'vote_average.gte': 6.8 }, p));
   if (hasSvc()) lz('onsvc', 'Live', 'On your services', 'Acclaimed and ready to stream', p => disc(Object.assign({ sort_by: 'popularity.desc', 'vote_count.gte': 500, 'vote_average.gte': 7 }, svcP()), p));
   SH.forEach(s => add('cur:' + s[0], 'Themes', s[1], s[2], id => curShelf(s[1], s[2], CUR.filter(s[3]), `data-cat="${s[0]}"`, 4, id)));
@@ -783,11 +796,11 @@ function bannerize(html, id) {
 function home() {
   const defs = rowDefs(), by = {}; defs.forEach(d => by[d.id] = d);
   let h = `<section class="hero" id="hero"><div class="sk" style="grid-area:p"></div><div class="hh"><span class="eyb">Tonight's picks</span><h1>Finding something…</h1></div></section>`;
-  h += `<section class="sh" id="morepicks" hidden>${head('', 'The rest of tonight\'s top 10', 'Your best picks, saved and refreshed every day', 'data-go="picks"')}<div class="row" tabindex="0"></div></section>`;
+  h += `<section class="sh" id="morepicks" hidden>${head('', 'Tonight\'s top 10', 'Saved for you and refreshed every day', 'data-go="picks"')}<div class="row" tabindex="0"></div></section>`;
   SHOWN_ROWS = [];
   homeOrder().forEach(id => { const d = by[id]; if (!d) return; const html = d.mk(cssId(id)); if (html) { SHOWN_ROWS.push(id); h += bannerize(html, id); } });
   h += `<div class="addrow"><button class="addb" data-addrow aria-label="Add a category">${I.plus}</button><span>Add a category</span></div>`;
-  view.innerHTML = h; arm(view); fillHero(); homeDrag();
+  view.innerHTML = h; arm(view); fillHero(); homeDrag(); fitText(view);
   computeAuto().catch(() => {});
 }
 function eyeRow(id) {
@@ -806,7 +819,7 @@ function swapRow(id) {
     const html = d.mk(cssId(d.id)); if (!html) continue;
     o[o.indexOf(id)] = d.id; setHome({ order: o, min: ((S.home && S.home.min) || []).filter(x => x !== id) });
     SHOWN_ROWS[SHOWN_ROWS.indexOf(id)] = d.id;
-    if (sec) { sec.outerHTML = bannerize(html, d.id); const n = view.querySelector(`[data-rid="${CSS.escape(d.id)}"]`); if (n) n.classList.add('swapin'); arm(view); }
+    if (sec) { sec.outerHTML = bannerize(html, d.id); const n = view.querySelector(`[data-rid="${CSS.escape(d.id)}"]`); if (n) { n.classList.add('swapin'); fitText(n); } arm(view); }
     return;
   }
 }
@@ -1152,7 +1165,7 @@ function deckSources() {
   if (hasSvc()) { const f = () => disc(Object.assign({ sort_by: 'popularity.desc', 'vote_count.gte': 1000, 'vote_average.gte': 6.8 }, svcP()), rnd(8)).then(T('On your services tonight.', true)); personal.push(f, f); }
   if (!only) {
     const seeds = S.loved.length ? S.loved : S.seen;
-    if (seeds.length) { const f = () => { const s = S.items[pickOne(seeds)]; return s ? recsFor(s).then(T(`Because you ${S.loved.includes(s.key) ? 'loved' : 'watched'} ${s.t}.`, true)) : Promise.resolve([]); }; personal.push(f, f); }
+    if (seeds.length) { const f = () => { const s = S.items[pickOne(seeds)]; return s ? recsFor(s).then(T(`Because you ${S.loved.includes(s.key) ? 'loved' : 'watched'} ${shortT(s.t)}.`, true)) : Promise.resolve([]); }; personal.push(f, f); }
     src.push(() => api('/trending/' + (S.kind === 'm' ? 'movie' : S.kind === 't' ? 'tv' : 'all') + '/day', { page: rnd(3) }).then(r => r.results.map(x => mk(x, S.kind || null)).filter(Boolean)).then(T('Trending today.')));
   }
   if (d >= 80) {
@@ -1424,6 +1437,7 @@ async function route(force) {
   try { await ready; } catch (e) { if (e.auth) { S.token = ''; save(); return setup('TMDB rejected the saved token. Paste a new one.'); } view.innerHTML = `<div class="pad">${errBox(e)}</div>`; ready = loadGenres(); return; }
   LOAD.clear(); io.disconnect();
   ({ home, discover, browse, foryou, you: () => you(sub || ''), row: () => rowPage(sub), picks: deck, welcome: onboard })[r]();
+  if (r !== 'picks') requestAnimationFrame(() => fitText(view));
   window.scrollTo(0, y);
 }
 function setTabs(r) { document.querySelectorAll('#tabs a').forEach(a => { if (a.dataset.tab === r) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }); }
