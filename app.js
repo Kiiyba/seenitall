@@ -2,7 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
-const VER = 26;
+const VER = 27;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -1993,30 +1993,57 @@ function topThemes(sign = 1, n = 12) {
   tasteSources().forEach(({ it, w }) => { if (Math.sign(w) !== sign) return; const r = MAP[featKey(it)]; if (r) r.k.forEach(([id]) => { cnt[id] = (cnt[id] || 0) + 1; }); });
   return Object.keys(cnt).filter(id => cnt[id] >= 2 && KWN[id] && sign * (P.w['w:' + id] || 0) > 0).sort((a, b) => sign * (P.w['w:' + b] - P.w['w:' + a])).slice(0, n).map(id => ({ id: +id, n: KWN[id], v: Math.abs(P.w['w:' + id]), c: cnt[id] }));
 }
-/* plain-English picture of the profile */
+/* plain-English picture of the profile. Genres and vibes are chosen by how much more you watch them than the
+   catalogue at large (drama is in everything, so it only shows when you really lean that way), and every line
+   is anchored with titles from your own lists. */
+const GBASE = { 18: .45, 35: .3, 28: .28, 53: .25, 12: .2, 80: .17, 10749: .15, 878: .13, 27: .12, 14: .12, 10751: .1, 9648: .1, 16: .08, 36: .05, 10752: .04, 10402: .04, 99: .03, 37: .02, 10759: .3, 10765: .2, 10768: .03, 10762: .05, 10763: .02, 10764: .03, 10766: .01, 10767: .02 };
+const VIBES = [
+  ['feel-good', .3, [35, 10751, 10402], /feel[- ]?good|heartwarming|friendship|underdog|coming of age|wholesome|uplifting|hope|road trip|christmas|holiday|buddy|kindness|found family|family relationships|romantic comedy|teamwork|dream come true/],
+  ['funny', .3, [35], /comedy|parody|satire|spoof|slapstick|absurd|farce|mockumentary/],
+  ['dark', .32, [80, 27, 53], /murder|serial killer|revenge|violence|corruption|psychopath|drug|gangster|torture|nihilism|noir|kidnapping|abuse|dystopia/],
+  ['thrilling', .38, [28, 53, 10759], /chase|heist|escape|race against time|explosion|spy|assassin|hostage|car chase|shootout/],
+  ['mind-bending', .07, [], /time travel|time loop|alternate reality|parallel|dream|nonlinear|twist|simulation|memory|identity|multiverse|paradox|artificial intelligence/],
+  ['fantastical', .28, [14, 878, 10765], /magic|space|alien|dragon|superhero|mythology|wizard|creature|monster|future|robot|fairy tale/],
+  ['moving', .4, [18, 10749], /grief|loss|tearjerker|terminal illness|loneliness|redemption|sacrifice|bittersweet|tragedy|love/]
+];
 function tasteSummary() {
   const src = tasteSources().filter(s => s.w > 0); if (src.length < 4) return null;
-  const tot = src.reduce((a, s) => a + s.w, 0), share = test => src.filter(s => test(s.it)).reduce((a, s) => a + s.w, 0) / tot;
-  const R = it => MAP[featKey(it)] || null, known = src.filter(s => R(s.it));
-  const kshare = test => { const t = known.reduce((a, s) => a + s.w, 0); return t ? known.filter(s => test(R(s.it), s.it)).reduce((a, s) => a + s.w, 0) / t : 0; };
-  const tv = share(it => it.k === 't'), anim = share(it => (it.g || []).includes(16));
+  const tot = src.reduce((a, s) => a + s.w, 0), R = it => MAP[featKey(it)] || null;
+  const kws = it => { const r = R(it); return r ? r.k.map(k => k[1]).join('|') : ''; };
+  const share = test => src.filter(s => test(s.it)).reduce((a, s) => a + s.w, 0) / tot;
+  const known = src.filter(s => R(s.it)), ktot = known.reduce((a, s) => a + s.w, 0) || 1;
+  const kshare = test => known.filter(s => test(R(s.it), s.it)).reduce((a, s) => a + s.w, 0) / ktot;
+  /* examples: your strongest titles (loved first) that show the trait, never the same title twice */
+  const used = new Set();
+  const ex = (test, n = 2) => { const l = src.filter(s => !used.has(s.it.key) && test(s.it)).sort((a, b) => b.w - a.w || (b.it.vc || 0) - (a.it.vc || 0)).slice(0, n).map(s => s.it); l.forEach(it => used.add(it.key)); return l.map(it => shortT(it.t)); };
+  const think = l => l.length ? ` Think ${andList(l)}.` : '';
+  /* vibes */
+  const vs = VIBES.map(v => { const sh = share(it => (v[2].length && (it.g || []).some(g => v[2].includes(g))) || v[3].test(kws(it))); return { n: v[0], sh, lift: sh / v[1], m: it => (v[2].length && (it.g || []).some(g => v[2].includes(g))) || v[3].test(kws(it)) }; })
+    .filter(v => v.sh >= .2 && v.lift >= 1.1).sort((a, b) => b.sh * Math.sqrt(b.lift) - a.sh * Math.sqrt(a.lift));
+  /* distinctive genres */
   const g = {}; src.forEach(({ it, w }) => (it.g || []).forEach(x => { if (GNAME[x] && x !== 16) g[x] = (g[x] || 0) + w; }));
-  const gs = Object.entries(g).sort((a, b) => b[1] - a[1]).slice(0, 3).map(e => GNAME[e[0]].toLowerCase().replace(' & ', ' and '));
+  const gs = Object.entries(g).map(([id, w]) => { const sh = w / tot; return { id: +id, sh, s: sh * Math.sqrt(sh / (GBASE[id] || .1)) }; }).filter(x => x.sh >= .12).sort((a, b) => b.s - a.s).slice(0, 3);
+  const gname = id => GNAME[id].toLowerCase().replace(' & ', ' and ');
+  const tv = share(it => it.k === 't'), kind = tv > .6 ? 'series' : tv < .25 ? 'films' : 'films and series';
   const yrs = src.map(s => +s.it.y).filter(Boolean), after = y => yrs.filter(x => x >= y).length / (yrs.length || 1);
-  const era = after(2000) > .75 ? 'mostly from after 2000' : after(1990) < .4 ? 'with a soft spot for older classics' : after(2010) > .6 ? 'mostly recent' : 'from across the decades';
-  const big = kshare(r => r.b === 'big'), low = kshare(r => r.b === 'low'), col = kshare(r => r.c), foreign = kshare(r => r.l && r.l !== 'en');
+  const era = after(2000) > .75 ? 'mostly from after 2000' : after(1990) < .4 ? 'with a real soft spot for older classics' : after(2010) > .6 ? 'mostly recent' : 'from across the decades';
   const out = [];
-  out.push(`${tv > .6 ? 'Series' : tv < .25 ? 'Films' : 'Films and series'} in ${andList(gs)}, ${era}.`);
+  const top2 = vs.slice(0, 2);
+  const lead = top2.length ? `You lean ${andList(top2.map(v => v.n))}` : 'You lean towards';
+  const gl = gs.map(x => gname(x.id));
+  out.push(`${lead}${top2.length ? ': ' : ' '}${gl.length ? andList(gl) + ' ' : ''}${kind}, ${era}.${think(ex(it => (top2.length ? top2.every(v => v.m(it)) || top2[0].m(it) : true) && (!gs.length || (it.g || []).some(x => gs.some(y => y.id === x)))))}`);
+  if (vs.length > 2) out.push(`Also a lot that's ${andList(vs.slice(2, 4).map(v => v.n))}.${think(ex(it => vs[2].m(it), 2))}`);
   if (known.length >= 4) {
-    const bits = [];
-    if (big > .45) bits.push('big-budget'); else if (low > .35) bits.push('smaller, independent');
-    if (col > .5) bits.push('happy to follow a franchise'); else if (col < .25) bits.push('original stories over franchises');
-    if (anim > .15 && anim < .6) bits.push('with animation in the mix'); else if (anim >= .6) bits.push('mostly animation');
-    if (foreign > .25) bits.push('plenty not in English');
-    if (bits.length) out.push(bits[0].charAt(0).toUpperCase() + andList(bits).slice(1) + '.');
+    const bits = [], tests = [];
+    const big = kshare(r => r.b === 'big'), low = kshare(r => r.b === 'low'), col = kshare(r => r.c), foreign = kshare(r => r.l && r.l !== 'en'), anim = share(it => (it.g || []).includes(16));
+    if (big > .45) { bits.push('big-budget'); tests.push(it => (R(it) || {}).b === 'big'); } else if (low > .35) { bits.push('smaller, independent'); tests.push(it => (R(it) || {}).b === 'low'); }
+    if (col > .5) { bits.push('happy to follow a franchise'); tests.push(it => (R(it) || {}).c); } else if (col < .25) bits.push('original stories over franchises');
+    if (anim >= .6) { bits.push('mostly animation'); tests.push(it => (it.g || []).includes(16)); } else if (anim > .12) { bits.push('animation in the mix'); tests.push(it => (it.g || []).includes(16)); }
+    if (foreign > .2) { bits.push('plenty not in English'); tests.push(it => { const l = (R(it) || {}).l || it.lg; return l && l !== 'en'; }); }
+    if (bits.length) out.push(bits[0].charAt(0).toUpperCase() + andList(bits).slice(1) + '.' + think(tests.length ? ex(tests[tests.length - 1], 2) : []));
   }
-  const th = topThemes(1, 4).map(t => t.n);
-  if (th.length >= 2) out.push(`Themes you keep coming back to: ${andList(th)}.`);
+  const th = topThemes(1, 4);
+  if (th.length >= 2) out.push(`Themes you keep coming back to: ${andList(th.map(t => t.n))}.${think(ex(it => { const r = R(it); return !!(r && r.k.some(([id]) => th.some(t => t.id === id))); }, 2))}`);
   const pass = topThemes(-1, 3).map(t => t.n);
   const pg = Object.entries(aversion()).filter(e => e[1] >= .3 && GNAME[e[0]]).slice(0, 2).map(e => GNAME[e[0]].toLowerCase());
   if (pass.length || pg.length) out.push(`You tend to pass on ${andList([...pg, ...pass].slice(0, 3))}.`);
