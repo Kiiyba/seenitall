@@ -2,7 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
-const VER = 23;
+const VER = 24;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -549,7 +549,7 @@ async function pqList(v) {
   try {
     const r = await api('/search/person', { query: q }); if (my !== pqq) return;
     const ps = (r.results || []).filter(p => ['Acting', 'Directing', 'Writing'].includes(p.known_for_department)).slice(0, 12);
-    el.innerHTML = ps.length ? pkRow('pk-q', 'Results', '', ps.map((p, i) => { const k = (p.known_for || []).find(k => k.poster_path); return pkCard({ id: p.id, n: p.name, p: p.profile_path, d: p.known_for_department, poster: k && k.poster_path, pt: k && (k.title || k.name), sub: roleOf(p.known_for_department) + (k ? ' · ' + shortT(k.title || k.name) : '') }, i); }).join('')) : '<p class="meta pad" style="margin-top:6px">No one found.</p>';
+    el.innerHTML = ps.length ? pkRow('pk-q', 'Results', '', ps.map((p, i) => { const k = (p.known_for || []).find(k => k.poster_path); return pkCard({ id: p.id, n: p.name, p: p.profile_path, d: p.known_for_department, posters: (p.known_for || []).filter(k => k.poster_path).slice(0, 5).map(k => [k.poster_path, k.title || k.name]), sub: roleOf(p.known_for_department) + (k ? ' · ' + shortT(k.title || k.name) : '') }, i); }).join('')) : '<p class="meta pad" style="margin-top:6px">No one found.</p>';
     pkFill(el);
   } catch (e) { if (my === pqq) el.innerHTML = errBox(e); }
 }
@@ -557,31 +557,44 @@ const roleOf = d => d === 'Directing' ? 'Director' : d === 'Writing' ? 'Writer' 
 const headshot = (p, attrs, badge, role) => `<button class="pp${p.add ? ' add' : ''}" ${attrs}><span>${p.p ? `<img src="${IMG}w185${esc(p.p)}" alt="" loading="lazy">` : `<span class="ini">${p.add ? I.plus : esc(String(p.n).split(' ').map(w => w[0]).slice(0, 2).join(''))}</span>`}${badge !== undefined ? `<i class="tbd">${badge}</i>` : ''}</span><b>${esc(p.n)}</b>${role ? `<small>${esc(role)}</small>` : ''}</button>`;
 const favBtn = p => headshot(p, `data-fav="${p.id}" data-fn="${esc(p.n)}" data-fd="${esc(p.d || 'Acting')}" data-fp="${esc(p.p || '')}" data-pq`, isFav(p.id) ? I.check : I.plus, roleOf(p.d));
 /* People cards: a face and their best-known film, stacked like two cards. The corner button flips them. */
-const pkPoster = id => MAP['pkp:' + id] || null;
+const pkPosters = id => { const v = MAP['pkp:' + id]; return !v ? null : Array.isArray(v[0]) ? v : [v]; };
+const pkLayer = (c, d, inner, label) => `<button class="pkl" style="--d:${d};--v:${Math.min(d, 3)}" data-person="${c.id}" data-pn="${esc(c.n)}" aria-label="${esc(label)}">${inner}</button>`;
+const pkImg = (pp, alt) => `<img src="${IMG}w342${esc(pp)}" alt="${esc(alt || '')}" loading="lazy" draggable="false">`;
+/* a stack: their face on top, then up to five of their films behind it */
 function pkCard(c, i) {
-  const pp = c.poster ? [c.poster, c.pt] : pkPoster(c.id), fav = isFav(c.id), sub = c.sub || roleOf(c.d);
-  return `<div class="pkc" style="animation-delay:${Math.min(i || 0, 6) * 45}ms"><div class="pk" data-top="a"${pp ? '' : ` data-need="${c.id}" data-nd="${esc(c.d || 'Acting')}"`}>
-    <button class="pkl la" data-person="${c.id}" data-pn="${esc(c.n)}" aria-label="${esc(c.n)}">${c.p ? `<img src="${IMG}w342${esc(c.p)}" alt="" loading="lazy" draggable="false">` : `<span class="ini">${esc(String(c.n).split(' ').map(w => w[0]).slice(0, 2).join(''))}</span>`}</button>
-    <button class="pkl lb" data-person="${c.id}" data-pn="${esc(c.n)}" aria-label="${esc(c.n)}: their work">${pp ? `<img src="${IMG}w342${esc(pp[0])}" alt="${esc(pp[1] || '')}" loading="lazy" draggable="false">` : '<span class="sk"></span>'}</button>
-    <button class="pksw" data-pkswap aria-label="Flip between ${esc(c.n)} and their work">${I.shuf}</button>
+  const ps = (c.posters && c.posters.length ? c.posters : pkPosters(c.id) || []).slice(0, 5), fav = isFav(c.id), sub = c.sub || roleOf(c.d);
+  const face = c.p ? pkImg(c.p) : `<span class="ini">${esc(String(c.n).split(' ').map(w => w[0]).slice(0, 2).join(''))}</span>`;
+  const layers = [pkLayer(c, 0, face, c.n), ...(ps.length ? ps.map((pp, j) => pkLayer(c, j + 1, pkImg(pp[0], pp[1]), pp[1] || c.n)) : [pkLayer(c, 1, '<span class="sk"></span>', c.n)])];
+  return `<div class="pkc" style="animation-delay:${Math.min(i || 0, 6) * 45}ms"><div class="pk"${ps.length ? '' : ` data-need="${c.id}" data-nd="${esc(c.d || 'Acting')}"`}>${layers.reverse().join('')}
+    <button class="pksw" data-pkswap aria-label="Flip through ${esc(c.n)} and their work">${I.shuf}</button>
     <button class="pkfav" data-fav="${c.id}" data-fn="${esc(c.n)}" data-fd="${esc(c.d || 'Acting')}" data-fp="${esc(c.p || '')}" data-pq aria-label="${fav ? 'Remove from' : 'Add to'} your people"><i class="tbd">${fav ? I.check : I.plus}</i></button>
   </div><b class="pkn">${esc(c.n)}</b><small>${esc(sub)}</small></div>`;
 }
+const setD = (el, d) => { el.style.setProperty('--d', d); el.style.setProperty('--v', Math.min(d, 3)); };
+/* the top card slides out, tucks in at the back, and everything else steps forward one place */
 function pkSwap(pk) {
-  if (!pk || pk.dataset.busy) return; pk.dataset.busy = '1';
-  const top = pk.dataset.top === 'b' ? 'b' : 'a', f = pk.querySelector('.l' + top), bk = pk.querySelector('.l' + (top === 'a' ? 'b' : 'a')), e = 'cubic-bezier(.22,.9,.24,1)';
-  f.style.animation = `pkOut .62s ${e} forwards`; bk.style.animation = `pkIn .62s ${e} forwards`;
-  pk.dataset.top = top === 'a' ? 'b' : 'a';
-  setTimeout(() => { f.style.animation = bk.style.animation = ''; delete pk.dataset.busy; }, 640);
+  if (!pk || pk.dataset.busy) return;
+  const ls = [...pk.querySelectorAll('.pkl')], n = ls.length; if (n < 2) return;
+  pk.dataset.busy = '1';
+  const top = ls.find(l => +l.style.getPropertyValue('--d') === 0);
+  const v = Math.min(n - 1, 3), e = 'cubic-bezier(.22,.9,.24,1)';
+  top.style.setProperty('--backT', `translate(${v * 8}px,${-v * 8}px) rotate(${v * 3.5}deg) scale(${1 - v * .045})`);
+  ls.forEach(l => { if (l !== top) setD(l, +l.style.getPropertyValue('--d') - 1); });
+  top.style.animation = `pkOut .62s ${e} forwards`;
+  setTimeout(() => { setD(top, n - 1); top.style.animation = ''; delete pk.dataset.busy; }, 640);
 }
-/* fill in the film side for cards that didn't come with one */
+/* fill in films for cards that didn't come with any */
 function pkFill(root) {
   (root || view).querySelectorAll('.pk[data-need]').forEach(async pk => {
     const id = pk.dataset.need; pk.removeAttribute('data-need');
     try {
-      const it = (await personCredits(id, pk.dataset.nd)).find(x => x.p); if (!it) return;
-      MAP['pkp:' + id] = [it.p, it.t]; saveMap();
-      const lb = pk.querySelector('.lb'); if (lb) lb.innerHTML = `<img src="${IMG}w342${esc(it.p)}" alt="${esc(it.t)}" draggable="false">`;
+      const ps = (await personCredits(id, pk.dataset.nd)).filter(x => x.p).slice(0, 5).map(x => [x.p, x.t]); if (!ps.length) return;
+      MAP['pkp:' + id] = ps; saveMap();
+      const sk = pk.querySelector('.pkl .sk'); if (!sk) return;
+      const first = sk.parentNode, n = pk.querySelector('.pkl[style*="--d:0"]');
+      first.innerHTML = pkImg(ps[0][0], ps[0][1]);
+      ps.slice(1).forEach((pp, j) => { const b = document.createElement('div'); b.innerHTML = pkLayer({ id, n: first.dataset.pn }, j + 2, pkImg(pp[0], pp[1]), pp[1]); pk.insertBefore(b.firstChild, pk.firstChild); });
+      void n;
     } catch (e) {}
   });
 }
@@ -606,8 +619,8 @@ async function peopleRows() {
   await Promise.all(loved.map(async it => {
     try {
       const c = await filmCrew(it.k, it.id, it.key);
-      c.d.forEach(([id, n, pp]) => { const o = dir[id] || (dir[id] = { id, n, p: pp, d: 'Directing', c: 0, poster: it.p, pt: it.t }); o.c++; });
-      c.c.forEach(([id, n, pp]) => { const o = cast[id] || (cast[id] = { id, n, p: pp, d: 'Acting', c: 0, poster: it.p, pt: it.t }); o.c++; });
+      c.d.forEach(([id, n, pp]) => { const o = dir[id] || (dir[id] = { id, n, p: pp, d: 'Directing', c: 0, posters: [], pt: it.t }); o.c++; if (o.posters.length < 5) o.posters.push([it.p, it.t]); });
+      c.c.forEach(([id, n, pp]) => { const o = cast[id] || (cast[id] = { id, n, p: pp, d: 'Acting', c: 0, posters: [], pt: it.t }); o.c++; if (o.posters.length < 5) o.posters.push([it.p, it.t]); });
     } catch (e) {}
   }));
   const pick = (o, word) => Object.values(o).filter(x => !isFav(x.id) && x.p).sort((a, b) => b.c - a.c).slice(0, 14).map(x => Object.assign(x, { sub: x.c > 1 ? `${word} ${x.c} you loved` : `${word === 'Made' ? 'Made' : 'In'} ${shortT(x.pt)}` }));
@@ -616,11 +629,11 @@ async function peopleRows() {
   try {
     const [a, b] = await Promise.all([1, 2].map(pg => api('/person/popular', { page: pg })));
     const pop = [...new Map([...a.results, ...b.results].map(x => [x.id, x])).values()].filter(x => x.profile_path && !isFav(x.id) && ['Acting', 'Directing'].includes(x.known_for_department) && (x.known_for || []).some(k => k.poster_path));
-    pkPut('pk-pop', pop.slice(0, 16).map(x => { const k = x.known_for.find(k => k.poster_path); return { id: x.id, n: x.name, p: x.profile_path, d: x.known_for_department, poster: k.poster_path, pt: k.title || k.name, sub: `${roleOf(x.known_for_department)} · ${shortT(k.title || k.name)}` }; }));
+    pkPut('pk-pop', pop.slice(0, 16).map(x => { const k = x.known_for.find(k => k.poster_path); return { id: x.id, n: x.name, p: x.profile_path, d: x.known_for_department, posters: x.known_for.filter(k => k.poster_path).slice(0, 5).map(k => [k.poster_path, k.title || k.name]), sub: `${roleOf(x.known_for_department)} · ${shortT(k.title || k.name)}` }; }));
   } catch (e) { pkPut('pk-pop', []); }
   try {
     const top = (await api('/discover/movie', { sort_by: 'vote_count.desc', page: 1 })).results.slice(0, 20), big = {};
-    await Promise.all(top.map(async m => { try { const c = await filmCrew('m', m.id, 'm:' + m.id); c.d.forEach(([id, n, pp]) => { const o = big[id] || (big[id] = { id, n, p: pp, d: 'Directing', c: 0, poster: m.poster_path, pt: m.title }); o.c++; }); } catch (e) {} }));
+    await Promise.all(top.map(async m => { try { const c = await filmCrew('m', m.id, 'm:' + m.id); c.d.forEach(([id, n, pp]) => { const o = big[id] || (big[id] = { id, n, p: pp, d: 'Directing', c: 0, posters: [], pt: m.title }); o.c++; if (m.poster_path && o.posters.length < 5) o.posters.push([m.poster_path, m.title]); }); } catch (e) {} }));
     pkPut('pk-big', Object.values(big).filter(x => !isFav(x.id) && x.p).sort((a, b) => b.c - a.c).slice(0, 14).map(x => Object.assign(x, { sub: x.c > 1 ? `Director · ${x.c} of the most-watched` : `Director · ${shortT(x.pt)}` })));
   } catch (e) { pkPut('pk-big', []); }
 }
