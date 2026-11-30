@@ -2,7 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
-const VER = 20;
+const VER = 21;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -1151,8 +1151,12 @@ function posterDrag() {
     let zn = null;
     view.querySelectorAll('[data-zone]').forEach(z => { const r = z.getBoundingClientRect(); if (pd.y > r.top - 36 && pd.y < r.bottom + 36) zn = z; });
     if (!zn) { if (pd.zn) { pd.zn = null; pd.i = -1; setGap(null); } return; }
-    const cs = [...zn.querySelectorAll('.cd')].filter(c => c !== pd.c && c.dataset.zk !== pd.key);
-    let i = cs.findIndex(c => { const r = c.getBoundingClientRect(); return pd.x < r.left + r.width / 2; }); if (i < 0) i = cs.length;
+    const cs = [...zn.querySelectorAll('.cd')].filter(c => c !== pd.c && c.dataset.zk !== pd.key && c.style.display !== 'none');
+    /* work out the slot from the row's fixed grid, not from where the cards currently sit: the cards slide
+       aside to open the gap, so measuring them would flip the gap back and forth under the finger */
+    const cw = (zn.querySelector('.cd:not([style*="none"]),.zslot,.zgap') || {}).offsetWidth || 120, gp = parseFloat(getComputedStyle(zn).columnGap) || 12;
+    const x0 = zn.getBoundingClientRect().left + parseFloat(getComputedStyle(zn).paddingLeft) - zn.scrollLeft;
+    let i = Math.floor((pd.x - x0) / (cw + gp)); i = Math.max(0, Math.min(cs.length, i));
     if (pd.zn === zn && pd.i === i) return;
     pd.zn = zn; pd.i = i; setGap(zn, cs[i] || null);
   }
