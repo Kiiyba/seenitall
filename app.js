@@ -2,7 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
-const VER = 22;
+const VER = 23;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -439,15 +439,15 @@ function discBody() {
 /* colour wheel: hue around the ring, strength towards the edge, brightness on the slider (kept in a readable range) */
 function wheelSheet() {
   cur = curP = null; hist = []; show();
-  let [h, sa, l] = hexHsl(S.acc || '#e5383b'); l = Math.max(38, Math.min(64, l));
-  panel.innerHTML = sbar() + `<h2 class="ph">Any colour</h2><p class="meta">Drag around the wheel. Very pale or very dark shades are nudged so text stays readable.</p><div class="wheel" id="wheel"><span class="wdot" id="wdot"></span></div><input class="wl" id="wl" type="range" min="38" max="64" value="${Math.round(l)}" aria-label="Brightness"><div class="wprev"><span class="lnk">Links look like this</span><button class="b pri" data-close>Use this colour</button></div>`;
+  let [h, sa, v] = hexHsv(S.acc || '#e5383b');
+  panel.innerHTML = sbar() + `<h2 class="ph">Any colour</h2><p class="meta">Drag around the wheel, and use the slider for brightness. Text adjusts itself so it stays readable.</p><div class="wheel" id="wheel"><span class="wdot" id="wdot"></span></div><input class="wl" id="wl" type="range" min="30" max="100" value="${Math.round(v)}" aria-label="Brightness"><div class="wprev"><span class="lnk">Links look like this</span><button class="b pri" data-close>Use this colour</button></div>`;
   const wh = $('#wheel'), dot = $('#wdot'), sl = $('#wl');
-  const paint = () => { sa = Math.max(35, sa); S.acc = hslHex(h, sa, l); applyLook(); wh.style.setProperty('--wl', l); const R = wh.clientWidth / 2, a = h * Math.PI / 180, d = R * Math.min(1, sa / 100); dot.style.left = (R + Math.cos(a) * d) + 'px'; dot.style.top = (R + Math.sin(a) * d) + 'px'; };
+  const paint = () => { S.acc = hsvHex(h, sa, v); applyLook(); wh.style.setProperty('--wv', v); const R = wh.clientWidth / 2, a = h * Math.PI / 180, d = R * Math.min(1, sa / 100); dot.style.left = (R + Math.cos(a) * d) + 'px'; dot.style.top = (R + Math.sin(a) * d) + 'px'; };
   const pick = e => { const r = wh.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2; h = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360; sa = Math.min(100, Math.hypot(x, y) / (r.width / 2) * 100); paint(); };
   wh.addEventListener('pointerdown', e => { wh.setPointerCapture(e.pointerId); pick(e); });
   wh.addEventListener('pointermove', e => { if (wh.hasPointerCapture(e.pointerId)) pick(e); });
   wh.addEventListener('pointerup', () => save());
-  sl.addEventListener('input', () => { l = +sl.value; paint(); }); sl.addEventListener('change', () => save());
+  sl.addEventListener('input', () => { v = +sl.value; paint(); }); sl.addEventListener('change', () => save());
   requestAnimationFrame(paint); dirty = true;
 }
 function filterSheet() {
@@ -549,27 +549,80 @@ async function pqList(v) {
   try {
     const r = await api('/search/person', { query: q }); if (my !== pqq) return;
     const ps = (r.results || []).filter(p => ['Acting', 'Directing', 'Writing'].includes(p.known_for_department)).slice(0, 12);
-    el.innerHTML = ps.length ? `<div class="prow2">${ps.map(p => favBtn({ id: p.id, n: p.name, p: p.profile_path, d: p.known_for_department })).join('')}</div>` : '<p class="meta pad" style="margin-top:6px">No one found.</p>';
+    el.innerHTML = ps.length ? pkRow('pk-q', 'Results', '', ps.map((p, i) => { const k = (p.known_for || []).find(k => k.poster_path); return pkCard({ id: p.id, n: p.name, p: p.profile_path, d: p.known_for_department, poster: k && k.poster_path, pt: k && (k.title || k.name), sub: roleOf(p.known_for_department) + (k ? ' · ' + shortT(k.title || k.name) : '') }, i); }).join('')) : '<p class="meta pad" style="margin-top:6px">No one found.</p>';
+    pkFill(el);
   } catch (e) { if (my === pqq) el.innerHTML = errBox(e); }
 }
 const roleOf = d => d === 'Directing' ? 'Director' : d === 'Writing' ? 'Writer' : d === 'Creator' ? 'Creator' : 'Actor';
 const headshot = (p, attrs, badge, role) => `<button class="pp${p.add ? ' add' : ''}" ${attrs}><span>${p.p ? `<img src="${IMG}w185${esc(p.p)}" alt="" loading="lazy">` : `<span class="ini">${p.add ? I.plus : esc(String(p.n).split(' ').map(w => w[0]).slice(0, 2).join(''))}</span>`}${badge !== undefined ? `<i class="tbd">${badge}</i>` : ''}</span><b>${esc(p.n)}</b>${role ? `<small>${esc(role)}</small>` : ''}</button>`;
 const favBtn = p => headshot(p, `data-fav="${p.id}" data-fn="${esc(p.n)}" data-fd="${esc(p.d || 'Acting')}" data-fp="${esc(p.p || '')}" data-pq`, isFav(p.id) ? I.check : I.plus, roleOf(p.d));
-function favl() { const el = $('#favl'); if (el) el.innerHTML = S.fav.length ? S.fav.slice().reverse().map(f => headshot(f, `data-person="${f.id}" data-pn="${esc(f.n)}"`, undefined, roleOf(f.d))).join('') : headshot({ n: 'Add below', add: true }, 'data-focus="pq"'); }
-function syncFavBtns() { view.querySelectorAll('[data-fav][data-pq]').forEach(b => { const bd = b.querySelector('.tbd'); if (bd) bd.innerHTML = isFav(b.dataset.fav) ? I.check : I.plus; }); favl(); }
-/* directors behind the films you love, as suggestions */
-async function crewSuggest() {
-  const el = $('#crewl'); if (!el) return;
-  const lovedM = S.loved.map(k => ITEMS[k] || S.items[k]).filter(it => it && it.k === 'm').slice(-16), cnt = {};
-  await Promise.all(lovedM.map(async it => {
-    let ds = MAP['dir:' + it.key];
-    if (!ds) { try { const r = await api('/movie/' + it.id + '/credits'); ds = (r.crew || []).filter(c => c.job === 'Director').map(c => [c.id, c.name, c.profile_path]); MAP['dir:' + it.key] = ds; saveMap(); } catch (e) { ds = []; } }
-    ds.forEach(([id, n, pp]) => { const c = cnt[id] || (cnt[id] = { id, n, p: pp, d: 'Directing', c: 0 }); c.c++; });
+/* People cards: a face and their best-known film, stacked like two cards. The corner button flips them. */
+const pkPoster = id => MAP['pkp:' + id] || null;
+function pkCard(c, i) {
+  const pp = c.poster ? [c.poster, c.pt] : pkPoster(c.id), fav = isFav(c.id), sub = c.sub || roleOf(c.d);
+  return `<div class="pkc" style="animation-delay:${Math.min(i || 0, 6) * 45}ms"><div class="pk" data-top="a"${pp ? '' : ` data-need="${c.id}" data-nd="${esc(c.d || 'Acting')}"`}>
+    <button class="pkl la" data-person="${c.id}" data-pn="${esc(c.n)}" aria-label="${esc(c.n)}">${c.p ? `<img src="${IMG}w342${esc(c.p)}" alt="" loading="lazy" draggable="false">` : `<span class="ini">${esc(String(c.n).split(' ').map(w => w[0]).slice(0, 2).join(''))}</span>`}</button>
+    <button class="pkl lb" data-person="${c.id}" data-pn="${esc(c.n)}" aria-label="${esc(c.n)}: their work">${pp ? `<img src="${IMG}w342${esc(pp[0])}" alt="${esc(pp[1] || '')}" loading="lazy" draggable="false">` : '<span class="sk"></span>'}</button>
+    <button class="pksw" data-pkswap aria-label="Flip between ${esc(c.n)} and their work">${I.shuf}</button>
+    <button class="pkfav" data-fav="${c.id}" data-fn="${esc(c.n)}" data-fd="${esc(c.d || 'Acting')}" data-fp="${esc(c.p || '')}" data-pq aria-label="${fav ? 'Remove from' : 'Add to'} your people"><i class="tbd">${fav ? I.check : I.plus}</i></button>
+  </div><b class="pkn">${esc(c.n)}</b><small>${esc(sub)}</small></div>`;
+}
+function pkSwap(pk) {
+  if (!pk || pk.dataset.busy) return; pk.dataset.busy = '1';
+  const top = pk.dataset.top === 'b' ? 'b' : 'a', f = pk.querySelector('.l' + top), bk = pk.querySelector('.l' + (top === 'a' ? 'b' : 'a')), e = 'cubic-bezier(.22,.9,.24,1)';
+  f.style.animation = `pkOut .62s ${e} forwards`; bk.style.animation = `pkIn .62s ${e} forwards`;
+  pk.dataset.top = top === 'a' ? 'b' : 'a';
+  setTimeout(() => { f.style.animation = bk.style.animation = ''; delete pk.dataset.busy; }, 640);
+}
+/* fill in the film side for cards that didn't come with one */
+function pkFill(root) {
+  (root || view).querySelectorAll('.pk[data-need]').forEach(async pk => {
+    const id = pk.dataset.need; pk.removeAttribute('data-need');
+    try {
+      const it = (await personCredits(id, pk.dataset.nd)).find(x => x.p); if (!it) return;
+      MAP['pkp:' + id] = [it.p, it.t]; saveMap();
+      const lb = pk.querySelector('.lb'); if (lb) lb.innerHTML = `<img src="${IMG}w342${esc(it.p)}" alt="${esc(it.t)}" draggable="false">`;
+    } catch (e) {}
+  });
+}
+const pkRow = (id, t, sub, inner) => `<section class="sh ysh" id="${id}">${head('', t, sub, '')}<div class="row pkrow" tabindex="0">${inner || '<div class="sk"></div>'.repeat(4)}</div></section>`;
+function pkPut(id, cards) { const sec = $('#' + id); if (!sec) return; if (!cards.length) { sec.remove(); return; } sec.querySelector('.row').innerHTML = cards.map(pkCard).join(''); fitText(sec); pkFill(sec); }
+function favl() {
+  const sec = $('#pk-fav'); if (!sec) return;
+  sec.querySelector('.row').innerHTML = S.fav.length ? S.fav.slice().reverse().map(pkCard).join('') : `<div class="pkc pkempty"><div class="pk"><button class="pkl" data-focus="pq"><span class="ini">${I.plus}</span></button></div><b class="pkn">No one yet</b><small>Find someone above, or add a suggestion below</small></div>`;
+  pkFill(sec);
+}
+function syncFavBtns() { view.querySelectorAll('[data-fav][data-pq]').forEach(b => { const on = isFav(b.dataset.fav), bd = b.querySelector('.tbd'); if (bd) bd.innerHTML = on ? I.check : I.plus; b.setAttribute('aria-label', (on ? 'Remove from' : 'Add to') + ' your people'); }); favl(); }
+/* credits of a film, cached: directors and the top-billed cast */
+async function filmCrew(k, id, key) {
+  let c = MAP['crd:' + key];
+  if (!c) { const r = await api(`/${k === 't' ? 'tv' : 'movie'}/${id}/credits`); c = { d: (r.crew || []).filter(x => x.job === 'Director' || x.job === 'Creator').map(x => [x.id, x.name, x.profile_path]), c: (r.cast || []).slice(0, 5).map(x => [x.id, x.name, x.profile_path]) }; MAP['crd:' + key] = c; saveMap(); }
+  return c;
+}
+/* suggestions: who's behind and in what you love, who's popular, and who made the most-watched films */
+async function peopleRows() {
+  const loved = S.loved.map(k => ITEMS[k] || S.items[k]).filter(it => it && it.p).slice(-20);
+  const dir = {}, cast = {};
+  await Promise.all(loved.map(async it => {
+    try {
+      const c = await filmCrew(it.k, it.id, it.key);
+      c.d.forEach(([id, n, pp]) => { const o = dir[id] || (dir[id] = { id, n, p: pp, d: 'Directing', c: 0, poster: it.p, pt: it.t }); o.c++; });
+      c.c.forEach(([id, n, pp]) => { const o = cast[id] || (cast[id] = { id, n, p: pp, d: 'Acting', c: 0, poster: it.p, pt: it.t }); o.c++; });
+    } catch (e) {}
   }));
-  const list = Object.values(cnt).filter(c => !isFav(c.id)).sort((a, b) => b.c - a.c).slice(0, 12);
-  if (!$('#crewl')) return;
-  if (!list.length) { const sec = el.closest('.sh'); if (sec) sec.remove(); return; }
-  el.innerHTML = list.map(favBtn).join('');
+  const pick = (o, word) => Object.values(o).filter(x => !isFav(x.id) && x.p).sort((a, b) => b.c - a.c).slice(0, 14).map(x => Object.assign(x, { sub: x.c > 1 ? `${word} ${x.c} you loved` : `${word === 'Made' ? 'Made' : 'In'} ${shortT(x.pt)}` }));
+  pkPut('pk-dir', pick(dir, 'Made'));
+  pkPut('pk-cast', Object.values(cast).filter(x => x.c > 1 || Object.keys(cast).length < 30).length ? pick(cast, 'In') : []);
+  try {
+    const [a, b] = await Promise.all([1, 2].map(pg => api('/person/popular', { page: pg })));
+    const pop = [...new Map([...a.results, ...b.results].map(x => [x.id, x])).values()].filter(x => x.profile_path && !isFav(x.id) && ['Acting', 'Directing'].includes(x.known_for_department) && (x.known_for || []).some(k => k.poster_path));
+    pkPut('pk-pop', pop.slice(0, 16).map(x => { const k = x.known_for.find(k => k.poster_path); return { id: x.id, n: x.name, p: x.profile_path, d: x.known_for_department, poster: k.poster_path, pt: k.title || k.name, sub: `${roleOf(x.known_for_department)} · ${shortT(k.title || k.name)}` }; }));
+  } catch (e) { pkPut('pk-pop', []); }
+  try {
+    const top = (await api('/discover/movie', { sort_by: 'vote_count.desc', page: 1 })).results.slice(0, 20), big = {};
+    await Promise.all(top.map(async m => { try { const c = await filmCrew('m', m.id, 'm:' + m.id); c.d.forEach(([id, n, pp]) => { const o = big[id] || (big[id] = { id, n, p: pp, d: 'Directing', c: 0, poster: m.poster_path, pt: m.title }); o.c++; }); } catch (e) {} }));
+    pkPut('pk-big', Object.values(big).filter(x => !isFav(x.id) && x.p).sort((a, b) => b.c - a.c).slice(0, 14).map(x => Object.assign(x, { sub: x.c > 1 ? `Director · ${x.c} of the most-watched` : `Director · ${shortT(x.pt)}` })));
+  } catch (e) { pkPut('pk-big', []); }
 }
 
 /* SIA2 codes move lists between devices running this app: exact TMDB keys, so no searching needed. */
@@ -724,9 +777,13 @@ async function openP(id, name, push = true) {
 /* ---------- taste preferences (set in You and first-run setup) ---------- */
 const MOODS = [['dark', 'Dark', [80, 53, 27, 9648]], ['tense', 'Tense', [53, 9648, 80]], ['funny', 'Funny', [35]], ['warm', 'Warm', [10751, 10749, 16]], ['strange', 'Strange', [878, 14, 9648]], ['thrilling', 'Thrilling', [28, 12, 53]], ['moving', 'Moving', [18, 10749, 10402]], ['epic', 'Epic', [12, 14, 36, 10752]]];
 const ERAS = [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020];
-const ACCENTS = [['#e5383b', 'Red'], ['#f43f5e', 'Rose'], ['#ff6b5b', 'Coral'], ['#f97316', 'Orange'], ['#f59e0b', 'Amber'], ['#eab308', 'Gold'], ['#a3a20f', 'Olive'], ['#65a30d', 'Lime'], ['#22c55e', 'Green'], ['#10b981', 'Emerald'], ['#14b8a6', 'Teal'], ['#06b6d4', 'Cyan'], ['#0ea5e9', 'Sky'], ['#3b82f6', 'Blue'], ['#6366f1', 'Indigo'], ['#8b5cf6', 'Violet'], ['#a855f7', 'Purple'], ['#d946ef', 'Fuchsia'], ['#ec4899', 'Pink'], ['#b45309', 'Bronze'], ['#64748b', 'Slate']];
+const ACCENTS = [['#e5383b', 'Red'], ['#ff3b4f', 'Cherry'], ['#ff2d78', 'Hot pink'], ['#ff6ec7', 'Bubblegum'], ['#ff8fab', 'Blush'], ['#ff6b4a', 'Coral'], ['#ff7a1a', 'Tangerine'], ['#ffad1f', 'Amber'], ['#ffd93d', 'Sunshine'], ['#ffe98a', 'Butter'], ['#d4f53c', 'Lime'], ['#7dff6b', 'Neon green'], ['#22d67a', 'Emerald'], ['#3df5c4', 'Mint'], ['#22e3e3', 'Aqua'], ['#3fc8ff', 'Sky'], ['#4d8bff', 'Blue'], ['#7b7bff', 'Periwinkle'], ['#a35bff', 'Violet'], ['#d65bff', 'Orchid'], ['#c9b6ff', 'Lavender'], ['#ffc4a3', 'Peach'], ['#ffffff', 'White'], ['#9aa4b2', 'Silver']];
 const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 const lum = h => { const c = hexRgb(h).map(v => v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4)); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+const hsvHex = (h, s, v) => { s /= 100; v /= 100; const f = n => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); }; return '#' + [f(5), f(3), f(1)].map(x => Math.round(x * 255).toString(16).padStart(2, '0')).join(''); };
+const hexHsv = hx => { const [r, g, b] = hexRgb(hx), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0; if (d) { h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360; } return [h, mx ? d / mx * 100 : 0, mx * 100]; };
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+const blend = (hx, to, t) => { const a = hexRgb(hx), b = hexRgb(to); return '#' + a.map((v, i) => Math.round((v + (b[i] - v) * t) * 255).toString(16).padStart(2, '0')).join(''); };
 const hslHex = (h, s, l) => { s /= 100; l /= 100; const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l), f = n => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)); return '#' + [f(0), f(8), f(4)].map(x => Math.round(x * 255).toString(16).padStart(2, '0')).join(''); };
 const hexHsl = hx => { const [r, g, b] = hexRgb(hx), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn; let h = 0, s = 0; if (d) { s = d / (1 - Math.abs(2 * l - 1)); h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360; } return [h, s * 100, l * 100]; };
 const isNever = it => (it.g || []).some(g => (S.gpref[g] || 0) < 0);
@@ -795,7 +852,11 @@ function applyLook() {
   if (S.theme === 'light' || S.theme === 'dark') r.dataset.theme = S.theme; else delete r.dataset.theme;
   r.style.setProperty('--acc', S.acc || '#e5383b');
   /* text on accent-coloured buttons: white unless the colour is pale, then near-black */
-  r.style.setProperty('--onAcc', lum(S.acc || '#e5383b') > .42 ? '#141414' : '#fff');
+  const acc = S.acc || '#e5383b';
+  r.style.setProperty('--onAcc', lum(acc) > .4 ? '#141414' : '#fff');
+  /* accent used as text: darkened just enough on light backgrounds, lightened on dark ones, so any colour stays readable */
+  let L = acc, D = acc; for (let i = 0; i < 20 && contrast(L, '#ffffff') < 3.2; i++) L = blend(L, '#000000', .1); for (let i = 0; i < 20 && contrast(D, '#0d0d10') < 3.2; i++) D = blend(D, '#ffffff', .1);
+  r.style.setProperty('--accTx', `light-dark(${L}, ${D})`);
 }
 
 /* ---------- Home rows: a library of rows you can switch on, hide and reorder ---------- */
@@ -1422,10 +1483,12 @@ function you(sub) {
     fillSvc(); arm(view);
   } else if (p === 'people') {
     view.innerHTML = yhead('People', 'Their work gets a boost and a row of its own') +
-      `<section class="sh ysh">${head('', 'Your people', 'Tap one to see their work', '')}<div class="prow2" id="favl"></div></section>` +
-      ysec('Add someone', '', `<div class="search"><label for="pq">${I.search}<input id="pq" type="search" placeholder="A director or actor" autocomplete="off"></label></div>`) + `<div id="pql"></div>` +
-      (S.loved.some(k => k[0] === 'm') ? `<section class="sh ysh">${head('', 'Behind what you love', 'Directors of the films you loved', '')}<div class="prow2" id="crewl"><span class="meta pad">Looking</span></div></section>` : '') + '<div style="height:30px"></div>';
-    const pq = $('#pq'); pq.addEventListener('input', debounce(() => pqList(pq.value), 300)); favl(); crewSuggest();
+      `<div class="pad"><div class="search"><label for="pq">${I.search}<input id="pq" type="search" placeholder="Find a director or actor" autocomplete="off"></label></div></div><div id="pql"></div>` +
+      pkRow('pk-fav', 'Your people', 'Tap the corner to flip to their work', ' ') +
+      (S.loved.length ? pkRow('pk-dir', 'Behind what you love', 'Directors of the films you loved') + pkRow('pk-cast', 'Faces from what you love', 'Actors who keep turning up') : '') +
+      pkRow('pk-pop', 'Popular right now', 'The names everyone is watching') +
+      pkRow('pk-big', 'Celebrated directors', 'Behind the most-watched films ever') + '<div style="height:30px"></div>';
+    const pq = $('#pq'); pq.addEventListener('input', debounce(() => pqList(pq.value), 300)); favl(); peopleRows();
   } else if (p === 'display') {
     const acc = S.acc || '#e5383b', custom = !ACCENTS.some(a => a[0] === acc);
     view.innerHTML = ypage('Display and data', '', `
@@ -1903,6 +1966,7 @@ document.addEventListener('click', e => {
   if (ds.wheel !== undefined) return wheelSheet();
   if (ds.focus) { const f = $('#' + ds.focus); if (f) f.focus(); return; }
   if (ds.noop !== undefined) return;
+  if (ds.pkswap !== undefined) return pkSwap(t.closest('.pk'));
   if (ds.fclear !== undefined) { D = freshD(); D.q = ($('#q') || {}).value || ''; const fl = $('#fl'); if (fl) fl.innerHTML = filtersHTML(); panel.querySelectorAll('[data-sortv]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sortv === D.sort))); discBody(); return; }
   if (ds.sortv) { D.sort = ds.sortv; D.page = 1; panel.querySelectorAll('[data-sortv]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sortv === D.sort))); discBody(); return; }
   if (ds.tile) { for (const r of tileRows()) { const tl = r[3].find(x => x.id === ds.tile); if (tl) return goDiscover(tl.f); } return; }
