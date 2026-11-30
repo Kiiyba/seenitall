@@ -290,7 +290,7 @@ function toggleFav(id, n, d, p) {
 function poster(it) {
   const h = hash(it.key), pal = PAL[it.tone ? TPAL[it.tone] : h % PAL.length] || PAL[0];
   const bd = isLoved(it) ? '<span class="l" title="Loved">' + I.heart + '</span>' : isSeen(it) ? '<span title="Seen">' + I.check + '</span>' : isWatch(it) ? '<span title="On your watchlist">' + I.plus + '</span>' : '';
-  const img = it.p ? `<img src="${IMG}${Q().card}${esc(it.p)}" alt="" loading="lazy" decoding="async" onerror="this.parentNode.classList.remove('hi');this.remove()">` : '';
+  const img = it.p ? `<img src="${IMG}${Q().card}${esc(it.p)}" alt="" draggable="false" loading="lazy" decoding="async" onerror="this.parentNode.classList.remove('hi');this.remove()">` : '';
   return `<div class="p m${h % 4}${img ? ' hi' : ''}" style="--a:${pal[0]};--b:${pal[1]};--c:${pal[2]};--ang:${150 + h % 50}deg">${img}<span class="pc">${esc(it.y || '')}</span>${bd ? '<span class="bd">' + bd + '</span>' : ''}<span class="pt">${esc(it.t)}</span></div>`;
 }
 /* no "…": a line that doesn't fit shrinks a little; only as a last resort does a title wrap */
@@ -1218,6 +1218,8 @@ function posterDrag() {
   addEventListener('mousemove', e => { if (pd && move(e.clientX, e.clientY)) e.preventDefault(); });
   addEventListener('mouseup', end);
   view.addEventListener('contextmenu', e => { if (pd) e.preventDefault(); });
+  /* Android Chrome starts its own image drag on a long press, which swallows the touch: stop it */
+  view.addEventListener('dragstart', e => { if (document.body.classList.contains('pdz')) e.preventDefault(); });
   document.addEventListener('click', e => { if (Date.now() - pdClick < 500 && view.contains(e.target)) { e.stopPropagation(); e.preventDefault(); } }, true);
 }
 
