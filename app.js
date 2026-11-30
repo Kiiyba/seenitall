@@ -2,7 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
-const VER = 21;
+const VER = 22;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -62,7 +62,7 @@ const SH = [
  ['euro','European cinema','Scandinavian chills to Italian classics',f=>f.reg==='Europe'],
  ['road','Outback and open road','Long roads, wide skies, nowhere to hide',has('road')],
  ['old','Before 1970','Old films that still hit hard',f=>f.y<1970],
- ['cheap','Made for pocket change','Big ideas, tiny budgets',has('cheap')],
+ ['cheap','Shoestring gems','Big ideas, tiny budgets',has('cheap')],
  ['revenge','Revenge stories','Served cold, mostly',has('revenge')],
  ['tv','Series worth bingeing','Worth giving up a few weekends for',f=>f.k==='t'],
  ['epic','Clear the evening','Two and a half hours or more',f=>f.k==='m'&&f.r>=150]
@@ -300,7 +300,7 @@ function fitText(root) {
   (root || document).querySelectorAll('.shh h2, .shh p, .ytx small, .ytx b, .cm, .st b, .st span, .ltile b').forEach(el => {
     el.style.fontSize = ''; el.style.whiteSpace = '';
     if (!el.clientWidth || el.scrollWidth <= el.clientWidth + 1) return;
-    const base = parseFloat(getComputedStyle(el).fontSize), min = base * (el.tagName === 'H2' ? .72 : .84);
+    const base = parseFloat(getComputedStyle(el).fontSize), min = base * (el.tagName === 'H2' ? .66 : .84);
     let f = base; while (el.scrollWidth > el.clientWidth + 1 && f > min) { f -= .5; el.style.fontSize = f + 'px'; }
     if (el.scrollWidth > el.clientWidth + 1) el.style.whiteSpace = 'normal';
   });
@@ -402,23 +402,23 @@ function tileRows() {
 const tileKey = id => 'tile:' + id + ':' + (S.kind || 'a');
 function tileH(t) {
   const b = MAP[tileKey(t.id)], pal = PAL[hash(t.id) % PAL.length];
-  return `<button class="tile${b ? ' ld' : ''}" data-tile="${esc(t.id)}" style="--a:${pal[0]};--b:${pal[1]}${b ? `;--img:url('${IMG}w300${esc(b)}')` : ''}"><b>${esc(t.n)}</b></button>`;
+  return `<button class="tile${b ? ' ld' : ''}${t.c ? ' ' + t.c : ''}" ${t.a || `data-tile="${esc(t.id)}"`} data-tid="${esc(t.id)}" style="--a:${pal[0]};--b:${pal[1]}${b ? `;--img:url('${IMG}w300${esc(b)}')` : ''}"><b>${esc(t.n)}</b>${t.bd !== undefined ? `<i class="tbd">${t.bd}</i>` : ''}${t.m != null ? `<span class="tm"><span style="width:${Math.round(t.m * 100)}%"></span></span>` : ''}</button>`;
 }
-function tilesHTML() {
-  return tileRows().map(([id, t, sub, tiles]) => {
-    LOAD.set(id, el => tiles.forEach(async tl => {
-      if (MAP[tileKey(tl.id)]) return;
-      try {
-        const l = (await tl.img()) || [], it = l.filter(x => x && x.b).sort((a, b) => (b.vc || 0) - (a.vc || 0))[0]; if (!it) return;
-        MAP[tileKey(tl.id)] = it.b; saveMap();
-        const src = IMG + 'w300' + it.b, im = new Image(); im.src = src; await im.decode().catch(() => {});
-        const btn = el.querySelector(`[data-tile="${CSS.escape(tl.id)}"]`); if (!btn) return;
-        btn.style.setProperty('--img', `url('${src}')`); btn.classList.add('ld');
-      } catch (e) { if (e.auth) authFail(); }
-    }));
-    return `<section class="sh" id="${id}" data-lazy>${head(id, t, sub, '')}<div class="row tiles" tabindex="0">${tiles.map(tileH).join('')}</div></section>`;
-  }).join('') + '<div style="height:24px"></div>';
+/* a sideways row of picture tiles; each fades in a still from a well-known title once it scrolls near */
+function tileSection(id, t, sub, tiles, cls) {
+  LOAD.set(id, el => tiles.forEach(async tl => {
+    if (!tl.img || MAP[tileKey(tl.id)]) return;
+    try {
+      const l = (await tl.img()) || [], it = l.filter(x => x && x.b).sort((a, b) => (b.vc || 0) - (a.vc || 0))[0]; if (!it) return;
+      MAP[tileKey(tl.id)] = it.b; saveMap();
+      const src = IMG + 'w300' + it.b, im = new Image(); im.src = src; await im.decode().catch(() => {});
+      const btn = el.querySelector(`[data-tid="${CSS.escape(tl.id)}"]`); if (!btn) return;
+      btn.style.setProperty('--img', `url('${src}')`); btn.classList.add('ld');
+    } catch (e) { if (e.auth) authFail(); }
+  }));
+  return `<section class="sh${cls ? ' ' + cls : ''}" id="${id}" data-lazy>${head(id, t, sub, '')}<div class="row tiles" tabindex="0">${tiles.map(tileH).join('')}</div></section>`;
 }
+function tilesHTML() { return tileRows().map(([id, t, sub, tiles]) => tileSection(id, t, sub, tiles)).join('') + '<div style="height:24px"></div>'; }
 const fCount = () => groups().filter(g => D[g[0]]).length + (D.sort !== 'popularity.desc' ? 1 : 0);
 const fSummary = () => groups().filter(g => D[g[0]]).map(g => (g[2].find(o => String(o[0]) === D[g[0]]) || [0, ''])[1]).filter(Boolean).join(' · ');
 const SORTS = [['popularity.desc', 'Popular'], ['vote_average.desc', 'Top rated'], ['primary_release_date.desc', 'Newest'], ['primary_release_date.asc', 'Oldest']];
@@ -435,6 +435,20 @@ function discBody() {
   if (act) { if (!$('#res')) b.innerHTML = `<div class="pad"><div id="res"></div></div>`; results(); }
   else { const p = $('#ppl'); if (p) p.innerHTML = ''; if (b.dataset.mode !== 'tiles') { b.innerHTML = tilesHTML(); arm(b); fitText(b); } }
   b.dataset.mode = act ? 'res' : 'tiles';
+}
+/* colour wheel: hue around the ring, strength towards the edge, brightness on the slider (kept in a readable range) */
+function wheelSheet() {
+  cur = curP = null; hist = []; show();
+  let [h, sa, l] = hexHsl(S.acc || '#e5383b'); l = Math.max(38, Math.min(64, l));
+  panel.innerHTML = sbar() + `<h2 class="ph">Any colour</h2><p class="meta">Drag around the wheel. Very pale or very dark shades are nudged so text stays readable.</p><div class="wheel" id="wheel"><span class="wdot" id="wdot"></span></div><input class="wl" id="wl" type="range" min="38" max="64" value="${Math.round(l)}" aria-label="Brightness"><div class="wprev"><span class="lnk">Links look like this</span><button class="b pri" data-close>Use this colour</button></div>`;
+  const wh = $('#wheel'), dot = $('#wdot'), sl = $('#wl');
+  const paint = () => { sa = Math.max(35, sa); S.acc = hslHex(h, sa, l); applyLook(); wh.style.setProperty('--wl', l); const R = wh.clientWidth / 2, a = h * Math.PI / 180, d = R * Math.min(1, sa / 100); dot.style.left = (R + Math.cos(a) * d) + 'px'; dot.style.top = (R + Math.sin(a) * d) + 'px'; };
+  const pick = e => { const r = wh.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2; h = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360; sa = Math.min(100, Math.hypot(x, y) / (r.width / 2) * 100); paint(); };
+  wh.addEventListener('pointerdown', e => { wh.setPointerCapture(e.pointerId); pick(e); });
+  wh.addEventListener('pointermove', e => { if (wh.hasPointerCapture(e.pointerId)) pick(e); });
+  wh.addEventListener('pointerup', () => save());
+  sl.addEventListener('input', () => { l = +sl.value; paint(); }); sl.addEventListener('change', () => save());
+  requestAnimationFrame(paint); dirty = true;
 }
 function filterSheet() {
   cur = curP = null; hist = []; show();
@@ -534,11 +548,29 @@ async function pqList(v) {
   if (!q) { el.innerHTML = ''; return; }
   try {
     const r = await api('/search/person', { query: q }); if (my !== pqq) return;
-    const ps = (r.results || []).filter(p => p.known_for_department === 'Acting' || p.known_for_department === 'Directing' || p.known_for_department === 'Writing').slice(0, 8);
-    el.innerHTML = ps.map(p => `<div class="qr"><button class="tx" data-person="${p.id}" data-pn="${esc(p.name)}" style="text-align:left"><b>${esc(p.name)}</b><span>${p.known_for_department === 'Acting' ? 'Actor' : p.known_for_department === 'Directing' ? 'Director' : 'Writer'}${(p.known_for || []).length ? ' · ' + esc(p.known_for.slice(0, 2).map(x => x.title || x.name).join(', ')) : ''}</span></button><button class="ib" data-fav="${p.id}" data-fn="${esc(p.name)}" data-fd="${esc(p.known_for_department)}" data-fp="${esc(p.profile_path || '')}" data-pq aria-pressed="${isFav(p.id)}" aria-label="Favourite">${I.star}</button></div>`).join('') || '<p class="meta" style="margin-top:10px">No one found.</p>';
+    const ps = (r.results || []).filter(p => ['Acting', 'Directing', 'Writing'].includes(p.known_for_department)).slice(0, 12);
+    el.innerHTML = ps.length ? `<div class="prow2">${ps.map(p => favBtn({ id: p.id, n: p.name, p: p.profile_path, d: p.known_for_department })).join('')}</div>` : '<p class="meta pad" style="margin-top:6px">No one found.</p>';
   } catch (e) { if (my === pqq) el.innerHTML = errBox(e); }
 }
-function favl() { const el = $('#favl'); if (el) el.innerHTML = S.fav.length ? S.fav.map(f => `<button class="ch fav" data-person="${f.id}" data-pn="${esc(f.n)}">${I.star}${esc(f.n)}</button>`).join('') : '<span class="meta">None yet. Search below, or tap a name on any title.</span>'; }
+const roleOf = d => d === 'Directing' ? 'Director' : d === 'Writing' ? 'Writer' : d === 'Creator' ? 'Creator' : 'Actor';
+const headshot = (p, attrs, badge, role) => `<button class="pp${p.add ? ' add' : ''}" ${attrs}><span>${p.p ? `<img src="${IMG}w185${esc(p.p)}" alt="" loading="lazy">` : `<span class="ini">${p.add ? I.plus : esc(String(p.n).split(' ').map(w => w[0]).slice(0, 2).join(''))}</span>`}${badge !== undefined ? `<i class="tbd">${badge}</i>` : ''}</span><b>${esc(p.n)}</b>${role ? `<small>${esc(role)}</small>` : ''}</button>`;
+const favBtn = p => headshot(p, `data-fav="${p.id}" data-fn="${esc(p.n)}" data-fd="${esc(p.d || 'Acting')}" data-fp="${esc(p.p || '')}" data-pq`, isFav(p.id) ? I.check : I.plus, roleOf(p.d));
+function favl() { const el = $('#favl'); if (el) el.innerHTML = S.fav.length ? S.fav.slice().reverse().map(f => headshot(f, `data-person="${f.id}" data-pn="${esc(f.n)}"`, undefined, roleOf(f.d))).join('') : headshot({ n: 'Add below', add: true }, 'data-focus="pq"'); }
+function syncFavBtns() { view.querySelectorAll('[data-fav][data-pq]').forEach(b => { const bd = b.querySelector('.tbd'); if (bd) bd.innerHTML = isFav(b.dataset.fav) ? I.check : I.plus; }); favl(); }
+/* directors behind the films you love, as suggestions */
+async function crewSuggest() {
+  const el = $('#crewl'); if (!el) return;
+  const lovedM = S.loved.map(k => ITEMS[k] || S.items[k]).filter(it => it && it.k === 'm').slice(-16), cnt = {};
+  await Promise.all(lovedM.map(async it => {
+    let ds = MAP['dir:' + it.key];
+    if (!ds) { try { const r = await api('/movie/' + it.id + '/credits'); ds = (r.crew || []).filter(c => c.job === 'Director').map(c => [c.id, c.name, c.profile_path]); MAP['dir:' + it.key] = ds; saveMap(); } catch (e) { ds = []; } }
+    ds.forEach(([id, n, pp]) => { const c = cnt[id] || (cnt[id] = { id, n, p: pp, d: 'Directing', c: 0 }); c.c++; });
+  }));
+  const list = Object.values(cnt).filter(c => !isFav(c.id)).sort((a, b) => b.c - a.c).slice(0, 12);
+  if (!$('#crewl')) return;
+  if (!list.length) { const sec = el.closest('.sh'); if (sec) sec.remove(); return; }
+  el.innerHTML = list.map(favBtn).join('');
+}
 
 /* SIA2 codes move lists between devices running this app: exact TMDB keys, so no searching needed. */
 function exportCode() {
@@ -692,7 +724,11 @@ async function openP(id, name, push = true) {
 /* ---------- taste preferences (set in You and first-run setup) ---------- */
 const MOODS = [['dark', 'Dark', [80, 53, 27, 9648]], ['tense', 'Tense', [53, 9648, 80]], ['funny', 'Funny', [35]], ['warm', 'Warm', [10751, 10749, 16]], ['strange', 'Strange', [878, 14, 9648]], ['thrilling', 'Thrilling', [28, 12, 53]], ['moving', 'Moving', [18, 10749, 10402]], ['epic', 'Epic', [12, 14, 36, 10752]]];
 const ERAS = [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020];
-const ACCENTS = [['#e5383b', 'Red'], ['#f97316', 'Orange'], ['#eab308', 'Gold'], ['#22c55e', 'Green'], ['#14b8a6', 'Teal'], ['#3b82f6', 'Blue'], ['#8b5cf6', 'Violet'], ['#ec4899', 'Pink']];
+const ACCENTS = [['#e5383b', 'Red'], ['#f43f5e', 'Rose'], ['#ff6b5b', 'Coral'], ['#f97316', 'Orange'], ['#f59e0b', 'Amber'], ['#eab308', 'Gold'], ['#a3a20f', 'Olive'], ['#65a30d', 'Lime'], ['#22c55e', 'Green'], ['#10b981', 'Emerald'], ['#14b8a6', 'Teal'], ['#06b6d4', 'Cyan'], ['#0ea5e9', 'Sky'], ['#3b82f6', 'Blue'], ['#6366f1', 'Indigo'], ['#8b5cf6', 'Violet'], ['#a855f7', 'Purple'], ['#d946ef', 'Fuchsia'], ['#ec4899', 'Pink'], ['#b45309', 'Bronze'], ['#64748b', 'Slate']];
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+const lum = h => { const c = hexRgb(h).map(v => v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4)); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+const hslHex = (h, s, l) => { s /= 100; l /= 100; const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l), f = n => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)); return '#' + [f(0), f(8), f(4)].map(x => Math.round(x * 255).toString(16).padStart(2, '0')).join(''); };
+const hexHsl = hx => { const [r, g, b] = hexRgb(hx), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn; let h = 0, s = 0; if (d) { s = d / (1 - Math.abs(2 * l - 1)); h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360; } return [h, s * 100, l * 100]; };
 const isNever = it => (it.g || []).some(g => (S.gpref[g] || 0) < 0);
 function neverIds(k) {
   const ids = Object.keys(S.gpref).filter(g => S.gpref[g] < 0).map(Number), list = new Set((k === 't' ? GENRES.t : GENRES.m).map(g => g.id));
@@ -758,6 +794,8 @@ function applyLook() {
   const r = document.documentElement;
   if (S.theme === 'light' || S.theme === 'dark') r.dataset.theme = S.theme; else delete r.dataset.theme;
   r.style.setProperty('--acc', S.acc || '#e5383b');
+  /* text on accent-coloured buttons: white unless the colour is pale, then near-black */
+  r.style.setProperty('--onAcc', lum(S.acc || '#e5383b') > .42 ? '#141414' : '#fff');
 }
 
 /* ---------- Home rows: a library of rows you can switch on, hide and reorder ---------- */
@@ -830,7 +868,7 @@ const setHome = patch => { S.home = Object.assign({ order: homeOrder(), min: [] 
 function bannerize(html, id) {
   const min = isMin(id);
   return html.replace('<section class="sh"', `<section class="sh bn${min ? ' min' : ''}" data-rid="${esc(id)}"`)
-    .replace('<button class="arr" data-sc="-1"', `<span class="bctl"><button class="bi" data-swap="${esc(id)}" aria-label="Swap for another category">${I.shuf}</button><button class="bi" data-eye="${esc(id)}" aria-label="${min ? 'Open' : 'Fold away'} this row" aria-pressed="${!min}">${min ? EYE_SHUT : EYE}</button></span><button class="arr" data-sc="-1"`);
+    .replace('<button class="arr" data-sc="-1"', `<span class="bctl"><button class="bi" data-swap="${esc(id)}" aria-label="Swap for another category">${I.shuf}</button><button class="bi" data-eye="${esc(id)}" aria-label="${min ? 'Open' : 'Fold away'} this row" aria-pressed="${!min}">${min ? EYE_SHUT : EYE}</button><button class="bi" data-rmrow="${esc(id)}" aria-label="Remove this row">${I.x}</button></span><button class="arr" data-sc="-1"`);
 }
 function home() {
   const defs = rowDefs(), by = {}; defs.forEach(d => by[d.id] = d);
@@ -843,6 +881,17 @@ function home() {
   h += `<div class="addrow"><button class="addb" data-addrow aria-label="Add a category">${I.plus}</button><span>Add a category</span></div>`;
   view.innerHTML = h; arm(view); fillHero(); homeDrag(); fitText(view);
   computeAuto().catch(() => {});
+}
+/* the X folds a row away for good; it can come back from + at the bottom */
+function removeRow(id) {
+  const A = pga() || HOMEA; A.remove(id); SHOWN_ROWS = SHOWN_ROWS.filter(x => x !== id);
+  const sec = view.querySelector(`[data-rid="${CSS.escape(id)}"]`); if (!sec) return;
+  const ease = 'cubic-bezier(.22,.9,.24,1)';
+  sec.style.height = sec.offsetHeight + 'px'; sec.style.overflow = 'hidden'; void sec.offsetHeight;
+  sec.style.transition = `height .55s ${ease}, margin .55s ${ease}, opacity .35s ease, transform .55s ${ease}`;
+  sec.style.height = '0px'; sec.style.marginTop = '0px'; sec.style.opacity = '0'; sec.style.transform = 'scale(.97)';
+  setTimeout(() => sec.remove(), 580);
+  flash('Removed. Add it back any time with +');
 }
 function eyeRow(id) {
   const A = pga() || HOMEA, m = new Set(A.min()); m.has(id) ? m.delete(id) : m.add(id); A.set({ min: [...m] });
@@ -962,7 +1011,8 @@ const HOMEA = {
   set: p => setHome(p),
   pool: () => { const o = homeOrder(); return rowDefs().filter(d => !o.includes(d.id) && d.grp !== 'For you'); },
   replace(a, b) { const o = homeOrder(); o[o.indexOf(a)] = b; setHome({ order: o, min: HOMEA.min().filter(x => x !== a) }); },
-  addTop(id) { const o = homeOrder().filter(x => x !== id); o.unshift(id); setHome({ order: o }); }
+  addTop(id) { const o = homeOrder().filter(x => x !== id); o.unshift(id); setHome({ order: o }); },
+  remove(id) { setHome({ order: homeOrder().filter(x => x !== id), min: HOMEA.min().filter(x => x !== id) }); }
 };
 function listA(L) {
   const lay = () => S.lay[L] || {};
@@ -979,7 +1029,8 @@ function listA(L) {
     set(p) { S.lay[L] = Object.assign({ order: A.order(), min: [], off: [] }, S.lay[L], p); save(); },
     pool: () => { const o = A.order(); return listDefs(L).filter(d => !o.includes(d.id)); },
     replace(a, b) { const o = A.order(); o[o.indexOf(a)] = b; A.set({ order: o, min: A.min().filter(x => x !== a), off: [...(lay().off || []).filter(x => x !== b), a] }); },
-    addTop(id) { const o = A.order().filter(x => x !== id); o.unshift(id); A.set({ order: o, off: (lay().off || []).filter(x => x !== id) }); }
+    addTop(id) { const o = A.order().filter(x => x !== id); o.unshift(id); A.set({ order: o, off: (lay().off || []).filter(x => x !== id) }); },
+    remove(id) { A.set({ order: A.order().filter(x => x !== id), min: A.min().filter(x => x !== id), off: [...(lay().off || []).filter(x => x !== id), id] }); }
   };
   return A;
 }
@@ -1291,8 +1342,8 @@ async function providers() {
   [...(a.results || []), ...(b.results || [])].forEach(p => { const pr = (p.display_priorities && p.display_priorities[S.region] != null) ? p.display_priorities[S.region] : (p.display_priority != null ? p.display_priority : 99); const o = m.get(p.provider_id); if (!o || pr < o.pr) m.set(p.provider_id, { id: p.provider_id, n: p.provider_name, l: p.logo_path, pr }); });
   return (PROV[S.region] = [...m.values()].sort((x, y) => x.pr - y.pr).slice(0, 20));
 }
-const svcChips = list => `<button class="ch" data-svc="any" aria-pressed="${!hasSvc()}">Anything</button>` + list.map(p => `<button class="ch pch svc" data-svc="${p.id}" aria-pressed="${S.svc.includes(p.id)}">${p.l ? `<img src="${IMG}w45${esc(p.l)}" alt="">` : ''}${esc(p.n)}</button>`).join('');
-function fillSvc() { const el = $('#svcl'); if (!el) return; providers().then(l => { if ($('#svcl')) $('#svcl').innerHTML = svcChips(l); }).catch(e => { el.innerHTML = errBox(e); }); }
+const svcChips = list => `<button class="svi${!hasSvc() ? ' on' : ''}" data-svc="any"><span class="svl">${I.grid}</span><i class="tbd">${!hasSvc() ? I.check : ''}</i>Anything</button>` + list.map(p => `<button class="svi${S.svc.includes(p.id) ? ' on' : ''}" data-svc="${p.id}" style="animation-delay:${Math.min(12, list.indexOf(p)) * 25}ms"><span class="svl">${p.l ? `<img src="${IMG}w92${esc(p.l)}" alt="" loading="lazy">` : ''}</span><i class="tbd">${S.svc.includes(p.id) ? I.check : ''}</i>${esc(p.n)}</button>`).join('');
+function fillSvc() { const el = $('#svcl'); if (!el) return; providers().then(l => { const g = $('#svcl'); if (g) { g.innerHTML = svcChips(l); g.classList.toggle('some', !!hasSvc()); } }).catch(e => { el.innerHTML = errBox(e); }); }
 /* You: a calm hub (profile card + a few big rows), each opening its own uncluttered page */
 let YSUB = '';
 const andList = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
@@ -1316,6 +1367,8 @@ function ySummary(id) {
   return 'Move your lists, change token, start over';
 }
 const ypage = (title, sub, body) => `<div class="pad ypage"><a class="yback" href="#you">${I.l}You</a><h1 class="ttl">${title}</h1>${sub ? `<p class="meta ysub">${sub}</p>` : ''}${body}</div>`;
+const yhead = (title, sub) => `<div class="pad ypage"><a class="yback" href="#you">${I.l}You</a><h1 class="ttl">${title}</h1>${sub ? `<p class="meta ysub">${sub}</p>` : ''}</div>`;
+const ysec = (title, sub, body) => `<section class="sh ysh">${head('', title, sub, '')}<div class="pad">${body}</div></section>`;
 const ycard = (title, sub, body) => `<section class="ycard">${title ? `<h3>${title}</h3>` : ''}${sub ? `<p class="meta">${sub}</p>` : ''}${body}</section>`;
 const LACT = { watch: 'Remove', seen: 'Remove', loved: 'Unlove', nope: 'Bring back' };
 function lrow(it, tab) {
@@ -1347,29 +1400,37 @@ function you(sub) {
     const qa = $('#qa'); qa.addEventListener('input', debounce(() => qaList(qa.value), 300)); qaList('');
     listSwipe();
   } else if (p === 'taste') {
-    const gchip = g => { const v = S.gpref[g.id] || 0; return `<button class="ch gp${v > 0 ? ' like' : v < 0 ? ' never' : ''}" data-gp="${g.id}">${v > 0 ? I.heart : v < 0 ? I.x : ''}${esc(g.n)}</button>`; };
+    const aff = {}; [...S.loved, ...S.seen].forEach(k => { const it = S.items[k]; if (it) (it.g || []).forEach(g => { aff[g] = (aff[g] || 0) + (S.loved.includes(k) ? 2 : 1); }); });
+    const gs = allGenres().sort((a, b) => (aff[b.id] || 0) - (aff[a.id] || 0) || a.n.localeCompare(b.n));
+    const gv = id => S.gpref[id] || 0;
     const pass = Object.entries(aversion()).filter(e => e[1] >= .3 && GNAME[e[0]]).sort((a, b) => b[1] - a[1]);
-    view.innerHTML = ypage('Taste', 'Shapes Picks, your top 10 and Home.', `
-     ${pass.length ? ycard('What you tend to pass on', 'Learned from what you hide. Picks still shows their biggest, best-reviewed titles, and loving a few brings them back up.', `<div class="chips wrap">${pass.map(([g, a]) => `<span class="ch pass" style="--a:${a.toFixed(2)}">${esc(GNAME[g])}</span>`).join('')}</div>`) : ''}
-     ${ycard('Genres', 'Tap once for more, twice for never, three times to reset.', `<div class="chips wrap">${allGenres().map(gchip).join('')}</div>`)}
-     ${ycard('Moods', '', `<div class="chips wrap">${MOODS.map(m => `<button class="ch" data-mood="${m[0]}" aria-pressed="${S.moods.includes(m[0])}">${m[1]}</button>`).join('')}</div>`)}
-     ${ycard('Eras', '', `<div class="chips wrap">${ERAS.map(d => `<button class="ch" data-era="${d}" aria-pressed="${S.eras.includes(d)}">${d}s</button>`).join('')}</div>`)}
-     ${ycard('Film length', '', `<div class="seg">${[['', 'Any'], ['s', 'Short'], ['m', 'Standard'], ['l', 'Long']].map(([v, l]) => `<button data-len="${v}" aria-pressed="${S.len === v}">${l}</button>`).join('')}</div>`)}
-     ${ycard('Subtitles', '', `<div class="seg">${[['1', 'Fine by me'], ['0', 'English only']].map(([v, l]) => `<button data-subs="${v}" aria-pressed="${String(+S.subs) === v}">${l}</button>`).join('')}</div>`)}`);
+    view.innerHTML = yhead('Taste', 'Shapes Picks, your top 10 and Home') +
+      tileSection('tt-g', 'Genres', 'Tap for more of it, twice for never', gs.map(g => ({ id: 'g' + g.id, n: g.n, img: () => genreDisc(g.id), a: `data-gp="${g.id}"`, c: gv(g.id) > 0 ? 'on' : gv(g.id) < 0 ? 'never' : '', bd: gv(g.id) > 0 ? I.heart : gv(g.id) < 0 ? I.x : '' })), 'ysh') +
+      (pass.length ? tileSection('tt-p', 'What you pass on', 'Learned from what you hide', pass.map(([g, v]) => ({ id: 'g' + g, n: GNAME[g], img: () => genreDisc(+g), a: 'data-noop', c: 'pass', m: Math.min(1, v) })), 'ysh') : '') +
+      tileSection('tt-m', 'Moods', 'What you usually feel like', MOODS.map(m => ({ id: 'm' + m[0], n: m[1], img: () => disc({ with_genres: m[2].join('|'), sort_by: 'vote_count.desc' }, 1, undefined, true), a: `data-mood="${m[0]}"`, c: S.moods.includes(m[0]) ? 'on' : '', bd: S.moods.includes(m[0]) ? I.check : '' })), 'ysh') +
+      tileSection('tt-e', 'Eras', 'Decades you love', ERAS.map(y => ({ id: 'd' + y, n: 'The ' + y + 's', img: () => disc({ sort_by: 'vote_count.desc', 'primary_release_date.gte': y + '-01-01', 'primary_release_date.lte': (y + 9) + '-12-31' }, 1, undefined, true), a: `data-era="${y}"`, c: S.eras.includes(y) ? 'on' : '', bd: S.eras.includes(y) ? I.check : '' })), 'ysh') +
+      ysec('Film length', '', `<div class="seg">${[['', 'Any'], ['s', 'Short'], ['m', 'Standard'], ['l', 'Long']].map(([v, l]) => `<button data-len="${v}" aria-pressed="${S.len === v}">${l}</button>`).join('')}</div>`) +
+      ysec('Subtitles', '', `<div class="seg">${[['1', 'Fine by me'], ['0', 'English only']].map(([v, l]) => `<button data-subs="${v}" aria-pressed="${String(+S.subs) === v}">${l}</button>`).join('')}</div>`) + '<div style="height:30px"></div>';
+    arm(view);
   } else if (p === 'stream') {
-    view.innerHTML = ypage('Where you watch', 'Picks lean towards what you can watch tonight.', `
-     ${ycard('Region', '', regionSel('reg'))}
-     ${ycard('Services', '', `<div class="chips wrap" id="svcl"><span class="meta">Loading services…</span></div>`)}
-     ${hasSvc() ? ycard('How strict', '"Only" also filters Home rows from TMDB\'s catalogue.', `<div class="seg">${[['prefer', 'Prefer these'], ['only', 'Only these']].map(([v, l]) => `<button data-svcmode="${v}" aria-pressed="${S.svcMode === v}">${l}</button>`).join('')}</div>`) : ''}`);
+    view.innerHTML = yhead('Where you watch', 'Picks lean towards what you can watch tonight') +
+      ysec('Region', '', regionSel('reg')) +
+      ysec('Your services', 'Tap the ones you have', `<div class="svcg${hasSvc() ? ' some' : ''}" id="svcl"><span class="meta">Loading services</span></div>`) +
+      (hasSvc() ? ysec('How strict', 'Only also filters Home rows', `<div class="seg">${[['prefer', 'Prefer these'], ['only', 'Only these']].map(([v, l]) => `<button data-svcmode="${v}" aria-pressed="${S.svcMode === v}">${l}</button>`).join('')}</div>`) +
+        lazyShelf('On your services', 'Acclaimed and ready to stream tonight', () => disc(Object.assign({ sort_by: 'popularity.desc', 'vote_count.gte': 500, 'vote_average.gte': 7 }, svcP()), 1), '', 4) : '') + '<div style="height:30px"></div>';
     $('#reg').addEventListener('change', e => { S.region = e.target.value; prefChanged(); fillSvc(); });
-    fillSvc();
+    fillSvc(); arm(view);
   } else if (p === 'people') {
-    view.innerHTML = ypage('People', 'Their work gets a boost and a row of its own.', `${ycard('', '', `<div id="favl" class="chips wrap"></div>`)}${ycard('Add someone', '', `<div class="search"><label for="pq">${I.search}<input id="pq" type="search" placeholder="A director or actor" autocomplete="off"></label></div><div id="pql"></div>`)}`);
-    const pq = $('#pq'); pq.addEventListener('input', debounce(() => pqList(pq.value), 300)); pqList(''); favl();
+    view.innerHTML = yhead('People', 'Their work gets a boost and a row of its own') +
+      `<section class="sh ysh">${head('', 'Your people', 'Tap one to see their work', '')}<div class="prow2" id="favl"></div></section>` +
+      ysec('Add someone', '', `<div class="search"><label for="pq">${I.search}<input id="pq" type="search" placeholder="A director or actor" autocomplete="off"></label></div>`) + `<div id="pql"></div>` +
+      (S.loved.some(k => k[0] === 'm') ? `<section class="sh ysh">${head('', 'Behind what you love', 'Directors of the films you loved', '')}<div class="prow2" id="crewl"><span class="meta pad">Looking</span></div></section>` : '') + '<div style="height:30px"></div>';
+    const pq = $('#pq'); pq.addEventListener('input', debounce(() => pqList(pq.value), 300)); favl(); crewSuggest();
   } else if (p === 'display') {
+    const acc = S.acc || '#e5383b', custom = !ACCENTS.some(a => a[0] === acc);
     view.innerHTML = ypage('Display and data', '', `
      ${ycard('Theme', '', `<div class="seg">${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button data-theme="${v}" aria-pressed="${(S.theme || 'auto') === v}">${l}</button>`).join('')}</div>`)}
-     ${ycard('Accent', '', `<div class="sws">${ACCENTS.map(([c, n]) => `<button class="swc" data-accent="${c}" style="--c:${c}" aria-label="${n}" aria-pressed="${(S.acc || '#e5383b') === c}"></button>`).join('')}</div>`)}
+     ${ycard('Accent colour', 'Or open the wheel for any colour you like', `<div class="sws">${ACCENTS.map(([c, n]) => `<button class="swc" data-accent="${c}" style="--c:${c}" aria-label="${n}" aria-pressed="${acc === c}"></button>`).join('')}<button class="swc wh" data-wheel aria-label="Colour wheel" aria-pressed="${custom}" ${custom ? `style="background:${acc}"` : ''}>${I.plus}</button></div>`)}
      ${ycard('Image quality', 'Data saver uses smaller posters everywhere. Slightly softer, much lighter on mobile data.', `<div class="seg">${[['0', 'Full quality'], ['1', 'Data saver']].map(([v, l]) => `<button data-lowres="${v}" aria-pressed="${String(+!!S.lowres) === v}">${l}</button>`).join('')}</div>`)}
      ${ycard('Open the app on', '', `<div class="seg">${[['picks', 'Picks'], ['home', 'Home']].map(([v, l]) => `<button data-start="${v}" aria-pressed="${(S.start === 'home' ? 'home' : 'picks') === v}">${l}</button>`).join('')}</div>`)}
      ${ycard('Home layout', 'On Home, hold a row title to drag it, tap the eye to fold it, or shuffle it for something new.', `<div class="btns"><button class="b" data-resethome>Reset Home to the default</button><button class="b" data-redo>Redo first-time setup</button></div><p class="meta" id="setmsg"></p>`)}`);
@@ -1396,7 +1457,17 @@ function listSwipe() {
     row.addEventListener('click', e => { if (row.dataset.swiped || (ax === 'x' && Math.abs(dx) > 8)) { e.stopPropagation(); e.preventDefault(); } }, true);
   });
 }
+function setTile(b, cls, bd) { b.classList.remove('on', 'never'); if (cls) b.classList.add(cls); const t = b.querySelector('.tbd'); if (t) t.innerHTML = bd; }
+function syncTiles() {
+  view.querySelectorAll('.tile[data-gp]').forEach(b => { const v = S.gpref[b.dataset.gp] || 0; setTile(b, v > 0 ? 'on' : v < 0 ? 'never' : '', v > 0 ? I.heart : v < 0 ? I.x : ''); });
+  view.querySelectorAll('.tile[data-mood]').forEach(b => { const on = S.moods.includes(b.dataset.mood); setTile(b, on ? 'on' : '', on ? I.check : ''); });
+  view.querySelectorAll('.tile[data-era]').forEach(b => { const on = S.eras.includes(+b.dataset.era); setTile(b, on ? 'on' : '', on ? I.check : ''); });
+  view.querySelectorAll('.svi[data-svc]').forEach(b => { const on = b.dataset.svc === 'any' ? !hasSvc() : S.svc.includes(+b.dataset.svc); setTile(b, on ? 'on' : '', on ? I.check : ''); });
+  const g = $('#svcl'); if (g) g.classList.toggle('some', !!hasSvc());
+}
+let wasSvc = false;
 function tasteAct(ds) {
+  wasSvc = !!hasSvc();
   if (ds.gp) { const g = +ds.gp, v = S.gpref[g] || 0, n = v === 0 ? 1 : v === 1 ? -1 : 0; if (n) S.gpref[g] = n; else delete S.gpref[g]; }
   else if (ds.mood) S.moods = S.moods.includes(ds.mood) ? S.moods.filter(x => x !== ds.mood) : [...S.moods, ds.mood];
   else if (ds.era) { const d = +ds.era; S.eras = S.eras.includes(d) ? S.eras.filter(x => x !== d) : [...S.eras, d]; }
@@ -1405,10 +1476,13 @@ function tasteAct(ds) {
   else if (ds.svc) { if (ds.svc === 'any') S.svc = ['any']; else { const id = +ds.svc, s = S.svc.filter(x => x !== 'any'); S.svc = s.includes(id) ? s.filter(x => x !== id) : [...s, id]; if (!S.svc.length) S.svc = ['any']; } }
   else if (ds.svcmode) S.svcMode = ds.svcmode;
   else if (ds.theme) { S.theme = ds.theme; save(); applyLook(); return refreshYou(); }
-  else if (ds.accent) { S.acc = ds.accent; save(); applyLook(); return refreshYou(); }
-  prefChanged(); refreshYou();
+  else if (ds.accent) { S.acc = ds.accent; save(); applyLook(); view.querySelectorAll('.swc').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.accent === S.acc))); const w = view.querySelector('.swc.wh'); if (w) w.style.background = ''; return; }
+  prefChanged();
+  /* tiles and service icons update where they are, so rows don't jump or replay their entrance */
+  if (last === 'you' && (YSUB === 'taste' || YSUB === 'stream') && (ds.gp || ds.mood || ds.era || (ds.svc && hasSvc() === wasSvc))) return syncTiles();
+  refreshYou();
 }
-function refreshYou() { if (last === 'welcome') return onboard(); const y = window.scrollY; you(); window.scrollTo(0, y); }
+function refreshYou() { if (last === 'welcome') return onboard(); const y = window.scrollY, sl = [...view.querySelectorAll('.row,.prow2')].map(r => r.scrollLeft); you(); view.querySelectorAll('.row,.prow2').forEach((r, i) => { r.scrollLeft = sl[i] || 0; }); window.scrollTo(0, y); }
 
 /* ---------- first-run setup: only when this device has nothing saved yet ---------- */
 const RANKABLE = ['trending', 'popular', 'cur:bucket', 'greats', 'cur:mind', 'cur:feel', 'cur:cult', 'cur:sleeper', 'cur:dread', 'cur:heist', 'cur:sad', 'cur:tv'];
@@ -1425,7 +1499,7 @@ function onboard() {
     <p class="meta" style="margin-top:26px">Already use SeenItAll somewhere else? <button class="lnk" data-ob="import">Bring your lists over instead</button></p>` + nav();
   else if (st === 1) body = `<h1 class="ttl">Tap what you've seen</h1><p class="meta">Tap once if you've seen it, twice if you loved it, three times to undo. The more you tap, the better your picks.</p><div class="grid obg" id="obg">${skel(12)}</div>` + nav();
   else if (st === 2) body = `<h1 class="ttl">Where do you watch?</h1><p class="meta">Picks will lean towards what you can stream tonight. You can change this any time in You.</p>
-    <div class="fg" style="margin-top:12px"><span>Region</span>${regionSel('obreg')}</div><div class="chips wrap" id="svcl" style="margin-top:12px"><span class="meta">Loading services…</span></div>` + nav();
+    <div class="fg" style="margin-top:12px"><span>Region</span>${regionSel('obreg')}</div><div class="svcg" id="svcl" style="margin-top:16px"><span class="meta">Loading services</span></div>` + nav();
   else body = `<h1 class="ttl">Rank your top 5</h1><p class="meta">Tap the five kinds of row you'd most like at the top of Home, in order. Tap again to remove.</p>
     <div class="rkl">${RANKABLE.map(id => { const d = rowDefs().find(x => x.id === id); if (!d) return ''; const n = OB.rank.indexOf(id) + 1; return `<button class="rk${n ? ' on' : ''}" data-obrank="${esc(id)}"><b>${n || ''}</b><span>${esc(d.t)}<small>${esc(d.sub)}</small></span></button>`; }).join('')}</div>` + nav('Finish');
   view.innerHTML = `<div class="pad ob"><div class="obtop"><div class="obdots">${[0, 1, 2, 3].map(i => `<span class="${i <= st ? 'on' : ''}"></span>`).join('')}</div><button class="lnk" data-ob="skip">Skip setup</button></div>${body}</div>`;
@@ -1794,14 +1868,19 @@ async function route(force) {
   window.scrollTo(0, y);
 }
 function setTabs(r) { document.querySelectorAll('#tabs a').forEach(a => { if (a.dataset.tab === r) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }); }
-function syncTop() { hideBtn.setAttribute('aria-checked', String(!!S.hide)); document.querySelectorAll('#kinds button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kind === (S.kind || '')))); }
+const EYE_ON = '<svg class="i" viewBox="0 0 24 24"><path d="M2.5 12Q12 3.5 21.5 12Q12 20.5 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>', EYE_OFF = '<svg class="i" viewBox="0 0 24 24"><path d="M2.5 12Q12 3.5 21.5 12Q12 20.5 2.5 12Z"/><path d="M4 20L20 4"/></svg>';
+function syncTop() { hideBtn.setAttribute('aria-checked', String(!!S.hide)); hideBtn.innerHTML = S.hide ? EYE_OFF : EYE_ON; document.querySelectorAll('#kinds button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kind === (S.kind || '')))); }
+let flashT = 0;
+function flash(msg) { let f = $('#flash'); if (!f) { f = document.createElement('div'); f.id = 'flash'; f.className = 'flash'; document.body.appendChild(f); } f.textContent = msg; requestAnimationFrame(() => f.classList.add('on')); clearTimeout(flashT); flashT = setTimeout(() => f.classList.remove('on'), 1800); }
+/* the header slides away while you scroll down and comes back as soon as you scroll up */
+let lastSY = 0, topT = 0; addEventListener('scroll', () => { if (topT) return; topT = requestAnimationFrame(() => { topT = 0; const y = scrollY, t = $('#top'); if (!t) return; if (y > lastSY + 6 && y > 90 && !document.documentElement.classList.contains('dragging')) t.classList.add('away'); else if (y < lastSY - 6 || y < 90) t.classList.remove('away'); lastSY = y; }); }, { passive: true });
 function goDiscover(patch) {
   D = Object.assign(freshD(), patch);
   if (!sheet.hidden) { sheet.hidden = true; document.body.classList.remove('lock'); cur = curP = null; hist = []; dirty = false; }
   if (location.hash === '#discover') route(true); else location.hash = 'discover';
   window.scrollTo(0, 0);
 }
-hideBtn.addEventListener('click', () => { S.hide = !S.hide; save(); syncTop(); route(true); });
+hideBtn.addEventListener('click', () => { S.hide = !S.hide; save(); syncTop(); flash(S.hide ? 'Hiding what you\'ve seen' : 'Showing everything, seen included'); route(true); });
 
 function sheetLists(key) {
   const it = ITEMS[key]; if (!it) return;
@@ -1821,10 +1900,14 @@ document.addEventListener('click', e => {
     return refreshYou();
   }
   if (ds.fsheet !== undefined) return filterSheet();
+  if (ds.wheel !== undefined) return wheelSheet();
+  if (ds.focus) { const f = $('#' + ds.focus); if (f) f.focus(); return; }
+  if (ds.noop !== undefined) return;
   if (ds.fclear !== undefined) { D = freshD(); D.q = ($('#q') || {}).value || ''; const fl = $('#fl'); if (fl) fl.innerHTML = filtersHTML(); panel.querySelectorAll('[data-sortv]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sortv === D.sort))); discBody(); return; }
   if (ds.sortv) { D.sort = ds.sortv; D.page = 1; panel.querySelectorAll('[data-sortv]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sortv === D.sort))); discBody(); return; }
   if (ds.tile) { for (const r of tileRows()) { const tl = r[3].find(x => x.id === ds.tile); if (tl) return goDiscover(tl.f); } return; }
   if (ds.eye) return eyeRow(ds.eye);
+  if (ds.rmrow) return removeRow(ds.rmrow);
   if (ds.swap) return swapRow(ds.swap);
   if (ds.addrow !== undefined) return addRowSheet();
   if (ds.addid) return addRow(ds.addid);
@@ -1853,7 +1936,7 @@ document.addEventListener('click', e => {
   if (ds.fav) {
     toggleFav(ds.fav, ds.fn, ds.fd, ds.fp);
     if (!sheet.hidden) { dirty = true; t.setAttribute('aria-pressed', String(isFav(ds.fav))); t.innerHTML = I.star + (isFav(ds.fav) ? 'In your favourites' : 'Add to favourites'); return; }
-    if (ds.pq !== undefined) { t.setAttribute('aria-pressed', String(isFav(ds.fav))); favl(); return; }
+    if (ds.pq !== undefined) { syncFavBtns(); flash(isFav(ds.fav) ? ds.fn + ' added to your people' : ds.fn + ' removed'); return; }
     return route(true);
   }
   if (ds.kind !== undefined) { S.kind = ds.kind; pickIx = 0; save(); syncTop(); route(true); window.scrollTo(0, 0); return; }
