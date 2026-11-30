@@ -2,6 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
+const VER = 20;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -1159,7 +1160,7 @@ function posterDrag() {
     if (!pd) return; pd.live = true; if (navigator.vibrate) navigator.vibrate(10);
     const c = pd.c, po = c.querySelector('.p'), r = po.getBoundingClientRect(), img = po.querySelector('img');
     pd.key = c.dataset.open; const fz = c.closest('[data-zone]'); pd.from = fz ? fz.dataset.zone : '';
-    pd.s = Math.min(1, 112 / r.width); pd.w = r.width; pd.h = r.height;
+    pd.s = Math.min(1, 112 / r.width); pd.w = r.width; pd.h = r.height; pd.lx = pd.x; pd.ly = pd.y; pd.moved = false;
     const g = document.createElement('div'); g.className = 'pghost'; g.innerHTML = img ? `<img src="${esc(img.src)}" alt="">` : po.outerHTML;
     g.style.width = r.width + 'px'; g.style.height = r.height + 'px'; g.style.transform = `translate(${r.left}px,${r.top}px)`;
     document.body.appendChild(g); pd.g = g;
@@ -1173,7 +1174,7 @@ function posterDrag() {
   }
   const place = () => { const w = pd.w * pd.s, h = pd.h * pd.s; pd.g.style.transform = `translate(${pd.x - w / 2}px,${pd.y - h * .6}px) scale(${pd.s}) rotate(-3deg)`; };
   function tick() {
-    if (!pd || !pd.live) return;
+    if (!pd || !pd.live || pd.carry) return;
     const y = pd.y, edge = 110, bot = innerHeight - 70;
     const d = y < edge ? -(edge - y) / edge : y > bot - edge ? Math.min(1, (y - bot + edge) / edge) : 0;
     const v = Math.sign(d) * Math.min(1, d * d) * 9; if (v) window.scrollBy(0, v);
@@ -1184,10 +1185,29 @@ function posterDrag() {
   const move = (x, y) => {
     if (!pd) return false;
     if (!pd.live) { if (Math.hypot(x - pd.x, y - pd.y) > 8) { clearTimeout(pd.t); pd = null; } return false; }
+    if (pd.carry) return false;
+    if (Math.hypot(x - pd.lx, y - pd.ly) > 12) pd.moved = true;
     pd.x = x; pd.y = y; place(); hover(); return true;
   };
+  /* if the phone never let the finger drag (it held still, or the browser took the touch), keep the poster
+     picked up: it floats above the tab bar and the next tap says where it goes */
+  function carry() {
+    pd.carry = true; pdClick = Date.now(); setGap(null); pd.zn = null; pd.i = -1;
+    const g = pd.g, w = pd.w * pd.s * .85, h = pd.h * pd.s * .85;
+    g.style.transition = `transform .55s ${ease}, opacity .3s ease`;
+    g.style.transform = `translate(${innerWidth / 2 - w / 2}px,${innerHeight - 92 - h - 34}px) scale(${pd.s * .85}) rotate(-3deg)`;
+    const lab = document.createElement('div'); lab.className = 'pglab'; lab.textContent = 'Tap where it goes'; document.body.appendChild(lab); pd.lab = lab;
+    requestAnimationFrame(() => lab.classList.add('on'));
+  }
   const end = () => {
-    if (!pd) return; clearTimeout(pd.t); const d = pd; pd = null; if (!d.live) return;
+    if (!pd) return; clearTimeout(pd.t);
+    if (!pd.live) { pd = null; return; }
+    if (pd.carry) return;
+    if (!pd.moved) return carry();
+    drop();
+  };
+  function drop() {
+    const d = pd; pd = null; if (d.lab) { d.lab.classList.remove('on'); setTimeout(() => d.lab.remove(), 400); }
     pdClick = Date.now();
     view.querySelectorAll('.sh.armed').forEach(s => s.classList.remove('armed'));
     document.documentElement.classList.remove('dragging');
@@ -1210,17 +1230,22 @@ function posterDrag() {
     }
     if (d.zn || d.from) d.c.classList.remove('lifting');
     done();
-  };
+  }
   view.addEventListener('touchstart', e => { if (e.touches.length === 1) start(e.touches[0].clientX, e.touches[0].clientY, e.target); }, { passive: true });
   view.addEventListener('touchmove', e => { if (pd && move(e.touches[0].clientX, e.touches[0].clientY)) e.preventDefault(); }, { passive: false });
   view.addEventListener('touchend', end); view.addEventListener('touchcancel', end);
+  addEventListener('pointermove', e => { if (pd && pd.live && e.pointerType !== 'mouse') move(e.clientX, e.clientY); }, { passive: true });
+  addEventListener('pointercancel', e => { if (pd && pd.live && e.pointerType !== 'mouse') end(); });
   view.addEventListener('mousedown', e => { if (e.button === 0) start(e.clientX, e.clientY, e.target); });
   addEventListener('mousemove', e => { if (pd && move(e.clientX, e.clientY)) e.preventDefault(); });
   addEventListener('mouseup', end);
   view.addEventListener('contextmenu', e => { if (pd) e.preventDefault(); });
   /* Android Chrome starts its own image drag on a long press, which swallows the touch: stop it */
   view.addEventListener('dragstart', e => { if (document.body.classList.contains('pdz')) e.preventDefault(); });
-  document.addEventListener('click', e => { if (Date.now() - pdClick < 500 && view.contains(e.target)) { e.stopPropagation(); e.preventDefault(); } }, true);
+  document.addEventListener('click', e => {
+    if (pd && pd.carry) { e.stopPropagation(); e.preventDefault(); if (Date.now() - pdClick < 250) return; pd.x = e.clientX; pd.y = e.clientY; hover(); return drop(); }
+    if (Date.now() - pdClick < 500 && view.contains(e.target)) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
 }
 
 /* rows generated from what you watch: genre pairs, a favourite decade, recurring keywords */
@@ -1304,7 +1329,7 @@ function you(sub) {
       return `<a class="ltile" href="${href}"><span class="lfan">${imgs || `<i>${k === 'nope' ? I.x : k === 'loved' ? I.heart : k === 'seen' ? I.check : I.bookmark}</i>`}</span><b>${n}</b><small>${S[k].length}</small></a>`;
     }).join('')}</div></section><div class="pad yhub2">
     <nav class="ymenu">${YPAGES.map(([id, t, ic]) => `<a class="yrow" href="#you/${id}"><span class="yic">${ic}</span><span class="ytx"><b>${t}</b><small>${esc(ySummary(id))}</small></span>${I.r}</a>`).join('')}</nav>
-    <p class="foot">Everything here stays on this device. This product uses the TMDB API but is not endorsed or certified by TMDB. Data and images from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>; streaming info from JustWatch.</p></div>`;
+    <p class="foot">Everything here stays on this device. This product uses the TMDB API but is not endorsed or certified by TMDB. Data and images from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>; streaming info from JustWatch. Version ${VER}.</p></div>`;
     if (!PROV[S.region] && hasSvc()) providers().then(() => { if (last === 'you' && !YSUB) you(''); }).catch(() => {});
     return;
   }
@@ -1759,6 +1784,7 @@ async function route(force) {
   if (r !== 'picks') { const dk = $('#deck'); if (dk) dk.remove(); document.body.classList.remove('decking'); }
   try { await ready; } catch (e) { if (e.auth) { S.token = ''; save(); return setup('TMDB rejected the saved token. Paste a new one.'); } view.innerHTML = `<div class="pad">${errBox(e)}</div>`; ready = loadGenres(); return; }
   LOAD.clear(); io.disconnect();
+  if (pd) { if (pd.g) pd.g.remove(); if (pd.lab) pd.lab.remove(); pd = null; document.documentElement.classList.remove('dragging'); }
   ({ home, discover, watch: watchPage, list: () => listPage(sub || ''), you: () => you(sub || ''), row: () => rowPage(sub), picks: deck, welcome: onboard })[r]();
   if (r !== 'picks') requestAnimationFrame(() => fitText(view));
   window.scrollTo(0, y);
@@ -1861,6 +1887,18 @@ let pxT = 0; addEventListener('scroll', () => { if (pxT || last !== 'home') retu
 window.addEventListener('storage', e => { if (e.key === KEY) location.reload(); });
 
 applyLook(); syncTop();
+/* ?debug in the address shows which touch signals the phone sends (for fixing gestures) */
+if (/debug/.test(location.search)) {
+  const box = document.createElement('div'); box.style.cssText = 'position:fixed;z-index:99;left:6px;top:6px;max-width:80vw;font:11px/1.35 ui-monospace,monospace;background:rgba(0,0,0,.82);color:#7f7;padding:6px 8px;border-radius:8px;pointer-events:none;white-space:pre';
+  document.body.appendChild(box); const log = []; let mv = 0, pm = 0, t0 = 0;
+  const put = t => { log.push(t); if (log.length > 16) log.shift(); box.textContent = 'v' + VER + '\n' + log.join('\n'); };
+  const ms = () => (Date.now() - t0) + 'ms';
+  addEventListener('touchstart', e => { t0 = Date.now(); mv = pm = 0; put('touchstart ' + (e.target.className || e.target.tagName)); }, { capture: true, passive: true });
+  addEventListener('touchmove', e => { if (++mv % 5 === 1) put('touchmove #' + mv + ' ' + ms() + ' cancelable=' + e.cancelable + (pd ? ' pd:' + (pd.live ? 'live' : 'wait') : '')); }, { capture: true, passive: true });
+  addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' && ++pm % 5 === 1) put('pointermove #' + pm + ' ' + ms()); }, { capture: true, passive: true });
+  ['touchend', 'touchcancel', 'pointercancel', 'contextmenu', 'dragstart', 'selectstart', 'click'].forEach(n => addEventListener(n, () => put(n + ' ' + ms() + (pd ? ' pd:' + (pd.carry ? 'carry' : pd.live ? 'live' : 'wait') : '')), { capture: true, passive: true }));
+  put('ready');
+}
 if (S.token) ready = loadGenres();
 if (S.token && !location.hash && S.start !== 'home') history.replaceState(null, '', '#picks');
 route(true);

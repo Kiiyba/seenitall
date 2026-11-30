@@ -344,6 +344,8 @@ body.pdz .view .cd,body.pdz .view .cd img{user-select:none;-webkit-user-select:n
 .view img{-webkit-user-drag:none}
 .pghost{position:fixed;top:0;left:0;z-index:60;border-radius:10px;overflow:hidden;transform-origin:0 0;pointer-events:none;opacity:0;box-shadow:0 26px 50px -10px rgba(0,0,0,.55);will-change:transform;transition:transform .4s cubic-bezier(.22,.9,.24,1),opacity .25s ease}
 .pghost.on{opacity:1}
+.pglab{position:fixed;z-index:61;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translate(-50%,10px);padding:7px 14px;border-radius:16px;background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 8px 22px rgba(0,0,0,.25);font-size:13px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .4s ease,transform .5s cubic-bezier(.22,.9,.24,1)}
+.pglab.on{opacity:1;transform:translate(-50%,0)}
 .pghost img{width:100%;height:100%;object-fit:cover;display:block}
 .pghost .p{height:100%}
 .stsec{margin-top:26px}
@@ -485,7 +487,7 @@ body.decking .top,body.decking .tabs,body.decking .view{display:none}
   <a href="#you" data-tab="you"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>You</a>
 </nav>
 <div class="sheet" id="sheet" hidden><div class="panel" id="panel" role="dialog" aria-modal="true" aria-label="Details" tabindex="-1"></div></div>
-<script src="data.js?v=19"></script>
-<script src="app.js?v=19"></script>
+<script src="data.js?v=20"></script>
+<script src="app.js?v=20"></script>
 </body>
 </html>
