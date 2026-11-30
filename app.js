@@ -2,7 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
-const VER = 25;
+const VER = 26;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -21,7 +21,7 @@ const yearAgo = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
 /* ---------- saved state ---------- */
 const KEY = 'seenitall.v1', MKEY = 'seenitall.map';
 let S = null; try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-S = Object.assign({ token: '', region: 'GB', seen: [], loved: [], watch: [], nope: [], fav: [], items: {}, hide: true, kind: '', lib: 'watch', start: 'picks', deckHint: false, moods: [], gpref: {}, eras: [], len: '', subs: true, svc: ['any'], svcMode: 'prefer', home: null, theme: 'auto', acc: '#e5383b', auto: null, autoSeen: [], nopeWhy: {}, queue: [], fav10: [], lay: {}, lowres: !!(navigator.connection && navigator.connection.saveData) }, S && typeof S === 'object' ? S : {});
+S = Object.assign({ token: '', region: 'GB', seen: [], loved: [], watch: [], nope: [], fav: [], items: {}, hide: true, kind: '', lib: 'watch', start: 'picks', deckHint: false, moods: [], gpref: {}, eras: [], len: '', subs: true, svc: ['any'], svcMode: 'prefer', home: null, theme: 'auto', acc: '#e5383b', auto: null, autoSeen: [], nopeWhy: {}, queue: [], fav10: [], lay: {}, sig: {}, kpref: {}, tune: [], lowres: !!(navigator.connection && navigator.connection.saveData) }, S && typeof S === 'object' ? S : {});
 let MAP = {}; try { MAP = JSON.parse(localStorage.getItem(MKEY)) || {}; } catch (e) {}
 let ver = 0;
 const save = () => { ver++; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -145,11 +145,11 @@ const ITEMS = {};
 function mk(x, kind) {
   if (!x || x.media_type === 'person') return null;
   const k = kind || (x.media_type === 'tv' ? 't' : x.media_type === 'movie' ? 'm' : (x.title !== undefined ? 'm' : 't'));
-  const it = { key: k + ':' + x.id, id: x.id, k, t: x.title || x.name || '', y: (x.release_date || x.first_air_date || '').slice(0, 4), p: x.poster_path || null, b: x.backdrop_path || null, g: x.genre_ids || (x.genres || []).map(g => g.id), r: x.vote_average || 0, vc: x.vote_count || 0, ov: x.overview || '' };
+  const it = { key: k + ':' + x.id, id: x.id, k, t: x.title || x.name || '', y: (x.release_date || x.first_air_date || '').slice(0, 4), p: x.poster_path || null, b: x.backdrop_path || null, g: x.genre_ids || (x.genres || []).map(g => g.id), r: x.vote_average || 0, vc: x.vote_count || 0, ov: x.overview || '', lg: x.original_language || '' };
   const old = ITEMS[it.key]; ITEMS[it.key] = old ? Object.assign(old, it) : it;
   return ITEMS[it.key];
 }
-const snap = it => ({ key: it.key, id: it.id, k: it.k, t: it.t, y: it.y, p: it.p, b: it.b || null, g: it.g || [], r: it.r || 0, vc: it.vc || 0 });
+const snap = it => ({ key: it.key, id: it.id, k: it.k, t: it.t, y: it.y, p: it.p, b: it.b || null, g: it.g || [], r: it.r || 0, vc: it.vc || 0, lg: it.lg || '' });
 Object.values(S.items).forEach(it => { if (it && it.key) ITEMS[it.key] = Object.assign({}, it); });
 Object.entries(MAP).forEach(([rid, v]) => { if (v && v.key) { if (!ITEMS[v.key]) ITEMS[v.key] = Object.assign({}, v); if (CURBY[rid]) CURKEY[v.key] = CURBY[rid]; } });
 
@@ -279,7 +279,7 @@ function toggle(kind, key) {
   else { rm(kind); if (kind === 'seen') rm('loved'); }
   if (S.seen.includes(key) || S.watch.includes(key) || S.nope.includes(key)) S.items[key] = snap(it); else delete S.items[key];
   S.queue = S.queue.filter(k => S.watch.includes(k)); S.fav10 = S.fav10.filter(k => S.loved.includes(k));
-  save();
+  save(); learnSoon();
 }
 const isFav = id => S.fav.some(f => f.id == id);
 function toggleFav(id, n, d, p) {
@@ -364,7 +364,7 @@ async function computeRecs() {
   await Promise.all(S.fav.slice(0, 8).map(async f => { try { (await personCredits(f.id, f.d)).slice(0, 20).forEach((it, i) => add(it, 1.6 - i / 40, `Because ${f.n} is one of your favourites.`, 5)); } catch (e) {} }));
   /* genres the user keeps rejecting count against a title */
   return [...tally.values()].filter(t => !S.seen.includes(t.it.key) && !S.nope.includes(t.it.key) && !isNever(t.it))
-    .map(t => { t.s -= avOf(t.it) * 1.2; t.s += prefBoost(t.it) + .25 * Math.log10((t.it.vc || 0) + 1); return t; })
+    .map(t => { t.s -= avOf(t.it) * 1.2; t.s += prefBoost(t.it) + tasteScore(t.it) + .25 * Math.log10((t.it.vc || 0) + 1); return t; })
     .sort((a, b) => b.s - a.s || b.it.r - a.it.r);
 }
 function genreAff() {
@@ -707,7 +707,7 @@ function setup(msg) {
 let cur = null, curP = null, hist = [], dirty = false;
 function show() { if (sheet.hidden) { sheet.hidden = false; document.body.classList.add('lock'); } panel.scrollTop = 0; }
 function pushCur() { if (!sheet.hidden && (cur || curP)) hist.push(cur ? { f: cur } : { p: curP }); }
-function closeD() { sheet.hidden = true; document.body.classList.remove('lock'); panel.innerHTML = ''; cur = curP = null; hist = []; if (dirty) { dirty = false; if (last === 'picks') renderDk(0); else route(true); } }
+function closeD() { trailersDone(); sheet.hidden = true; document.body.classList.remove('lock'); panel.innerHTML = ''; cur = curP = null; hist = []; if (dirty) { dirty = false; if (last === 'picks') { if (!DK) deck(); else renderDk(0); } else route(true); } }
 function goBack() { const h = hist.pop(); if (!h) return; if (h.f) openD(h.f, false); else openP(h.p.id, h.p.n, false); }
 const sbar = () => `<div class="sbar">${hist.length ? `<button class="x" data-back aria-label="Back">${I.back}</button>` : '<span></span>'}<button class="x" data-close aria-label="Close">${I.x}</button></div>`;
 const hidBar = key => S.nope.includes(key) ? `<div class="hidbar"><span>You marked this Not interested, so it's hidden everywhere.</span><button class="b pri" data-unhide="${esc(key)}">Bring it back</button></div>` : '';
@@ -945,7 +945,9 @@ function bannerize(html, id) {
 }
 function home() {
   const defs = rowDefs(), by = {}; defs.forEach(d => by[d.id] = d);
-  let h = `<section class="hero" id="hero"><div class="sk" style="grid-area:p"></div><div class="hh"><span class="eyb">Tonight's picks</span><h1>Finding something…</h1></div></section>`;
+  let h = `<div class="pad tunewrap">${tuneBar('htq')}</div>`;
+  if (tuneOn()) h += lazyShelf('Tuned for you', tuneLabel(), () => tuned(1), '', 1, 'tunedrow');
+  h += `<section class="hero" id="hero"><div class="sk" style="grid-area:p"></div><div class="hh"><span class="eyb">Tonight's picks</span><h1>Finding something…</h1></div></section>`;
   h += `<section class="sh" id="morepicks" hidden>${head('', 'Tonight\'s top 10', 'Saved for you and refreshed every day', 'data-go="picks"')}<div class="row" tabindex="0"></div></section>`;
   const q = S.queue.map(k => ITEMS[k] || S.items[k]).filter(it => it && kindOk(it));
   if (q.length) h += `<section class="sh" id="upnext" data-lazy>${head('', 'Up next', 'Your queue, in your order', 'data-go="watch"')}<div class="row" tabindex="0">${q.map((it, i) => plain(card(it)).replace('<button class="cd"', `<button class="cd" data-qn="${i + 1}"`)).join('')}</div></section>`;
@@ -1209,7 +1211,7 @@ function wlTop() {
   const q = new Set(S.queue), c = {};
   [...S.loved, ...S.seen].forEach(k => { const it = S.items[k]; if (it) (it.g || []).forEach(g => { c[g] = (c[g] || 0) + (S.loved.includes(k) ? 2 : 1); }); });
   const mx = Math.max(1, ...Object.values(c));
-  return listItems('w').filter(it => !q.has(it.key)).map(it => ({ it, s: (it.r || 6) + .9 * Math.log10((it.vc || 0) + 1) + prefBoost(it) + .8 * Math.max(0, ...(it.g || []).map(g => (c[g] || 0) / mx)) - avOf(it) + (hash(today + it.key) % 100) / 220 }))
+  return listItems('w').filter(it => !q.has(it.key)).map(it => ({ it, s: (it.r || 6) + .9 * Math.log10((it.vc || 0) + 1) + prefBoost(it) + .5 * Math.max(0, ...(it.g || []).map(g => (c[g] || 0) / mx)) + tasteScore(it) * .8 - avOf(it) + (hash(today + it.key) % 100) / 220 }))
     .sort((a, b) => b.s - a.s).slice(0, 10).map(x => x.it);
 }
 function watchPage() {
@@ -1452,7 +1454,7 @@ function you(sub) {
   const p = YSUB;
   if (!p) {
     view.innerHTML = `<div class="pad yhub"><h1 class="ttl">You</h1>
-    <div class="pcard"><p class="pline">${esc(profileLine())}</p><div class="pstats"><span><b>${S.seen.length}</b>seen</span><span><b>${S.loved.length}</b>loved</span><span><b>${S.watch.length}</b>to watch</span></div></div>
+    <div class="pcard"><p class="pline">${esc((tasteSummary() || [profileLine()]).slice(0, 2).join(' '))}</p><div class="pstats"><span><b>${S.seen.length}</b>seen</span><span><b>${S.loved.length}</b>loved</span><span><b>${S.watch.length}</b>to watch</span></div></div>
     </div><section class="sh ylists"><div class="shh"><div><h2>Your lists</h2></div></div><div class="row ltiles" tabindex="0">${[['watch', 'Watchlist', '#watch'], ['loved', 'Loved', '#list/loved'], ['seen', 'Seen', '#list/seen'], ['nope', 'Hidden', '#list/nope']].map(([k, n, href]) => {
       const ks = S[k].slice(-3).reverse().filter(key => (S.items[key] || {}).p), pos = ['c', 'r', 'l'];
       const imgs = ks.map((key, i) => `<img class="f${pos[i]}" src="${IMG}${Q().thumb}${esc(S.items[key].p)}" alt="" loading="lazy">`).reverse().join('');
@@ -1477,9 +1479,14 @@ function you(sub) {
     const gs = allGenres().sort((a, b) => (aff[b.id] || 0) - (aff[a.id] || 0) || a.n.localeCompare(b.n));
     const gv = id => S.gpref[id] || 0;
     const pass = Object.entries(aversion()).filter(e => e[1] >= .3 && GNAME[e[0]]).sort((a, b) => b[1] - a[1]);
+    const sum = tasteSummary(), th = topThemes(1, 14), kp = Object.keys(S.kpref).filter(k => S.kpref[k]).map(Number), passK = topThemes(-1, 8);
+    const thT = [...new Map([...th.map(t => [t.id, t]), ...kp.filter(id => KWN[id]).map(id => [id, { id, n: KWN[id] }])]).values()];
+    const kv = id => S.kpref[id] || 0;
     view.innerHTML = yhead('Taste', 'Shapes Picks, your top 10 and Home') +
+      `<div class="pad"><div class="pcard tcard"><span class="eyb">Your taste, as we see it</span>${sum ? sum.map(x => `<p class="pline">${esc(x)}</p>`).join('') : '<p class="pline">Love, watch and save a few more things and a picture of your taste builds up here.</p>'}<p class="meta" id="learnp">${learnBusy ? `Reading ${LEARN.done} of ${LEARN.all} titles` : `Learned from ${profile().n} titles, plus how you swipe`}</p></div></div>` +
+      (thT.length ? tileSection('tt-k', 'Themes you love', 'Tap for more of it, twice for never', thT.map(t => ({ id: 'k' + t.id, n: t.n.charAt(0).toUpperCase() + t.n.slice(1), img: () => kwDisc(t.id), a: `data-kp="${t.id}"`, c: kv(t.id) > 0 ? 'on' : kv(t.id) < 0 ? 'never' : '', bd: kv(t.id) > 0 ? I.heart : kv(t.id) < 0 ? I.x : '' })), 'ysh') : '') +
       tileSection('tt-g', 'Genres', 'Tap for more of it, twice for never', gs.map(g => ({ id: 'g' + g.id, n: g.n, img: () => genreDisc(g.id), a: `data-gp="${g.id}"`, c: gv(g.id) > 0 ? 'on' : gv(g.id) < 0 ? 'never' : '', bd: gv(g.id) > 0 ? I.heart : gv(g.id) < 0 ? I.x : '' })), 'ysh') +
-      (pass.length ? tileSection('tt-p', 'What you pass on', 'Learned from what you hide', pass.map(([g, v]) => ({ id: 'g' + g, n: GNAME[g], img: () => genreDisc(+g), a: 'data-noop', c: 'pass', m: Math.min(1, v) })), 'ysh') : '') +
+      (pass.length || passK.length ? tileSection('tt-p', 'What you pass on', 'Learned from what you hide and skip', [...pass.map(([g, v]) => ({ id: 'g' + g, n: GNAME[g], img: () => genreDisc(+g), a: 'data-noop', c: 'pass', m: Math.min(1, v) })), ...passK.map(t => ({ id: 'k' + t.id, n: t.n.charAt(0).toUpperCase() + t.n.slice(1), img: () => kwDisc(t.id), a: 'data-noop', c: 'pass', m: Math.min(1, t.v / ((passK[0] || t).v || 1)) }))], 'ysh') : '') +
       tileSection('tt-m', 'Moods', 'What you usually feel like', MOODS.map(m => ({ id: 'm' + m[0], n: m[1], img: () => disc({ with_genres: m[2].join('|'), sort_by: 'vote_count.desc' }, 1, undefined, true), a: `data-mood="${m[0]}"`, c: S.moods.includes(m[0]) ? 'on' : '', bd: S.moods.includes(m[0]) ? I.check : '' })), 'ysh') +
       tileSection('tt-e', 'Eras', 'Decades you love', ERAS.map(y => ({ id: 'd' + y, n: 'The ' + y + 's', img: () => disc({ sort_by: 'vote_count.desc', 'primary_release_date.gte': y + '-01-01', 'primary_release_date.lte': (y + 9) + '-12-31' }, 1, undefined, true), a: `data-era="${y}"`, c: S.eras.includes(y) ? 'on' : '', bd: S.eras.includes(y) ? I.check : '' })), 'ysh') +
       ysec('Film length', '', `<div class="seg">${[['', 'Any'], ['s', 'Short'], ['m', 'Standard'], ['l', 'Long']].map(([v, l]) => `<button data-len="${v}" aria-pressed="${S.len === v}">${l}</button>`).join('')}</div>`) +
@@ -1535,6 +1542,7 @@ function listSwipe() {
 function setTile(b, cls, bd) { b.classList.remove('on', 'never'); if (cls) b.classList.add(cls); const t = b.querySelector('.tbd'); if (t) t.innerHTML = bd; }
 function syncTiles() {
   view.querySelectorAll('.tile[data-gp]').forEach(b => { const v = S.gpref[b.dataset.gp] || 0; setTile(b, v > 0 ? 'on' : v < 0 ? 'never' : '', v > 0 ? I.heart : v < 0 ? I.x : ''); });
+  view.querySelectorAll('.tile[data-kp]').forEach(b => { const v = S.kpref[b.dataset.kp] || 0; setTile(b, v > 0 ? 'on' : v < 0 ? 'never' : '', v > 0 ? I.heart : v < 0 ? I.x : ''); });
   view.querySelectorAll('.tile[data-mood]').forEach(b => { const on = S.moods.includes(b.dataset.mood); setTile(b, on ? 'on' : '', on ? I.check : ''); });
   view.querySelectorAll('.tile[data-era]').forEach(b => { const on = S.eras.includes(+b.dataset.era); setTile(b, on ? 'on' : '', on ? I.check : ''); });
   view.querySelectorAll('.svi[data-svc]').forEach(b => { const on = b.dataset.svc === 'any' ? !hasSvc() : S.svc.includes(+b.dataset.svc); setTile(b, on ? 'on' : '', on ? I.check : ''); });
@@ -1544,6 +1552,7 @@ let wasSvc = false;
 function tasteAct(ds) {
   wasSvc = !!hasSvc();
   if (ds.gp) { const g = +ds.gp, v = S.gpref[g] || 0, n = v === 0 ? 1 : v === 1 ? -1 : 0; if (n) S.gpref[g] = n; else delete S.gpref[g]; }
+  else if (ds.kp) { const k = +ds.kp, v = S.kpref[k] || 0, n = v === 0 ? 1 : v === 1 ? -1 : 0; if (n) S.kpref[k] = n; else delete S.kpref[k]; }
   else if (ds.mood) S.moods = S.moods.includes(ds.mood) ? S.moods.filter(x => x !== ds.mood) : [...S.moods, ds.mood];
   else if (ds.era) { const d = +ds.era; S.eras = S.eras.includes(d) ? S.eras.filter(x => x !== d) : [...S.eras, d]; }
   else if (ds.len !== undefined) S.len = ds.len;
@@ -1554,7 +1563,7 @@ function tasteAct(ds) {
   else if (ds.accent) { S.acc = ds.accent; save(); applyLook(); view.querySelectorAll('.swc').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.accent === S.acc))); const w = view.querySelector('.swc.wh'); if (w) w.style.background = ''; return; }
   prefChanged();
   /* tiles and service icons update where they are, so rows don't jump or replay their entrance */
-  if (last === 'you' && (YSUB === 'taste' || YSUB === 'stream') && (ds.gp || ds.mood || ds.era || (ds.svc && hasSvc() === wasSvc))) return syncTiles();
+  if (last === 'you' && (YSUB === 'taste' || YSUB === 'stream') && (ds.gp || ds.kp || ds.mood || ds.era || (ds.svc && hasSvc() === wasSvc))) return syncTiles();
   refreshYou();
 }
 function refreshYou() { if (last === 'welcome') return onboard(); const y = window.scrollY, sl = [...view.querySelectorAll('.row,.prow2')].map(r => r.scrollLeft); you(); view.querySelectorAll('.row,.prow2').forEach((r, i) => { r.scrollLeft = sl[i] || 0; }); window.scrollTo(0, y); }
@@ -1635,7 +1644,8 @@ function dkAdd(it, why, pers, bonus) {
   let t = tier(it); if (!t || !passes(it)) return;
   if ((bonus || 0) >= 2.5) t = 3; /* next films in a series you love skip the queue */
   DK.keys.add(it.key);
-  DK.pools[t].push({ it, why, s: fameScore(it) + prefBoost(it) - avOf(it) * 1.5 + (pers ? 1.2 : 0) + (bonus || 0) + Math.random() * .8 });
+  if (kwNever(it)) return;
+  DK.pools[t].push({ it, why, s: fameScore(it) + prefBoost(it) + tasteScore(it) * 1.1 - avOf(it) * 1.5 + (pers ? 1.2 : 0) + (bonus || 0) + Math.random() * .8 });
 }
 function deal(n) {
   for (let k = 0; k < n; k++) {
@@ -1673,6 +1683,9 @@ function deckSources() {
     src.push(() => { const r = pickOne(Object.keys(REGC)); return disc({ sort_by: 'popularity.desc', 'vote_count.gte': 400, 'vote_average.gte': 7, with_origin_country: REGC[r] }, rnd(4)).then(T(`Acclaimed in ${r}.`)); });
     if (!only) src.push(() => Promise.all(shuffle(CUR.filter(c => !S.kind || c.k === S.kind)).slice(0, 8).map(c => resolveCur(c).then(it => it ? [it, `Hand-picked for our ${(SH.find(s => s[3](c)) || ['', 'favourites'])[1]} shelf.`] : null).catch(() => null))).then(a => a.filter(Boolean)));
   }
+  const th = topThemes(1, 6);
+  if (th.length) personal.push(() => { const t = pickOne(th); return disc({ with_keywords: t.id, sort_by: 'vote_count.desc', 'vote_count.gte': 300 }, rnd(3), { with_keywords: t.id, sort_by: 'vote_count.desc', 'vote_count.gte': 80 }).then(T(`Made for you: ${t.n}.`, true)); });
+  if (tuneOn()) { const f = () => tuned(rnd(6)).then(l => l.map(it => [it, `Tuned: ${tuneLabel()}.`, true])); return [f, f, f, f, f, ...personal]; }
   return [...src, ...personal, ...personal];
 }
 /* series: put the earliest unseen film first, and push the rest of series you love */
@@ -1723,6 +1736,7 @@ function nopeWhy(v) {
 function deckFill() {
   const my = DK;
   return my.fillP || (my.fillP = (async () => {
+    if (tuneOn()) { const why = `Tuned: ${tuneLabel()}.`; await Promise.all([1, 2, 3].map(p => tuned(p).then(l => l.forEach(it => dkAdd(it, why, true, 3))).catch(() => {}))); if (DK === my && poolSize() >= 8) { deal(12); return; } }
     /* the most-rated titles on TMDB are the true household names */
     await Promise.all([1, 2, 3].map(p => disc({ sort_by: 'vote_count.desc' }, p, { sort_by: 'vote_count.desc' }).then(l => l.forEach(it => dkAdd(it, 'One of the biggest titles you haven\'t seen.'))).catch(() => {})));
     await franchises().catch(() => {});
@@ -1758,7 +1772,7 @@ function deck() {
   document.body.classList.add('decking'); window.scrollTo(0, 0);
   let el = $('#deck');
   if (!el) { el = document.createElement('div'); el.id = 'deck'; el.className = 'deck'; document.body.appendChild(el); el.addEventListener('wheel', e => { if (!sheet.hidden || Math.abs(e.deltaY) < 25 || Date.now() - wheelT < 650) return; wheelT = Date.now(); deckMove(e.deltaY > 0 ? 1 : -1); }, { passive: true }); }
-  el.innerHTML = `<div class="dkst" id="dkst"><div class="dkload">Finding your picks…</div></div><div class="dktop"><span class="dkh">${LOGO}Picks</span><button class="dkkind" data-dk="kind" aria-label="Switch between films, series or both">${kindName()}</button></div><div class="dkui">${dkUI()}</div><div class="dkt" id="dkt" hidden></div>${S.deckHint ? '' : dkHint()}`;
+  el.innerHTML = `<div class="dkst" id="dkst"><div class="dkload">Finding your picks…</div></div><div class="dktop"><span class="dkh">${LOGO}Picks</span><span class="dktr2"><button class="dktune${tuneOn() ? ' on' : ''}" data-dk="tune" aria-label="Tune your picks">${I.edit}</button><button class="dkkind" data-dk="kind" aria-label="Switch between films, series or both">${kindName()}</button></span></div><div class="dkui">${dkUI()}</div><div class="dkt" id="dkt" hidden></div>${S.deckHint ? '' : dkHint()}`;
   deckGestures($('#dkst'));
   if (!DK || DK.kind !== S.kind) DK = newDK();
   const my = DK;
@@ -1791,6 +1805,7 @@ function renderDk(dir = 0) {
     if (im.complete) go(); else { const to = setTimeout(go, 350); im.decode().catch(() => {}).then(() => { clearTimeout(to); go(); }); }
   }
   SHOWN[e.it.key] = Date.now(); saveShown();
+  if (!DW || DW.it.key !== e.it.key) DW = { it: e.it, t: Date.now() };
   orderAhead();
   const nn = DK.list[DK.i + 2]; if (nn) { const im = new Image(); im.src = IMG + Q().deck + nn.it.p; }
 }
@@ -1835,6 +1850,7 @@ function deckGestures(st) {
   st.addEventListener('pointercancel', e => end(e, true));
 }
 function deckMove(dir) {
+  if (dir > 0) dwellEnd('past'); else DW = null; trailersDone();
   const c = curCard(); if (!c || !DK || DK.anim) return;
   if (dir < 0 && DK.i === 0) { c.style.transition = 'transform .25s'; c.style.transform = ''; return; }
   DK.anim = true;
@@ -1843,6 +1859,7 @@ function deckMove(dir) {
   setTimeout(() => { DK.anim = false; DK.i = Math.max(0, DK.i + dir); renderDk(dir > 0 ? 1 : -1); }, 240);
 }
 function deckSwipe(kind) {
+  DW = null; trailersDone();
   const st = $('#dkst'), c = curCard(), e = DK && DK.list[DK.i]; if (!c || !e || DK.anim) return;
   const key = e.it.key, prev = ['seen', 'loved', 'watch', 'nope'].filter(l => S[l].includes(key)), W = st.clientWidth;
   DK.anim = true; c.style.transition = 'transform .26s ease-in, opacity .26s';
@@ -1878,7 +1895,8 @@ async function deckTrailer(e) {
     const tr = v.find(x => x.type === 'Trailer' && x.official) || v.find(x => x.type === 'Trailer') || v.find(x => x.type === 'Teaser');
     if (!DK || DK.list[DK.i] !== e) return;
     if (!tr) return dkToast('No trailer for this one');
-    c.insertAdjacentHTML('beforeend', `<div class="dktr"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(tr.key)}?autoplay=1&playsinline=1&rel=0" title="Trailer" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe><button class="x" data-dk="trclose" aria-label="Close trailer">${I.x}</button></div>`);
+    c.insertAdjacentHTML('beforeend', `<div class="dktr"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(tr.key)}?autoplay=1&playsinline=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}" title="Trailer" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe><button class="x" data-dk="trclose" aria-label="Close trailer">${I.x}</button></div>`);
+    trackTrailer(c.querySelector('.dktr iframe'), it);
   } catch (err) { if (err.auth) authFail(); dkToast('Couldn\'t load the trailer'); }
 }
 function deckAct(a) {
@@ -1886,16 +1904,220 @@ function deckAct(a) {
   if (a === 'hintok') { S.deckHint = true; save(); const h = $('#dkhint'); if (h) h.remove(); return; }
   if (!DK) return;
   if (a === 'undo') { const u = DK.undo; DK.undo = null; const t = $('#dkt'); if (t) t.hidden = true; if (u) u(); return; }
+  if (a === 'tune') return tuneSheet();
   if (a === 'kind') { S.kind = S.kind === '' ? 'm' : S.kind === 'm' ? 't' : ''; pickIx = 0; save(); syncTop(); return deck(); }
-  if (a === 'trclose') { const t = $('#dkst .dktr'); if (t) t.remove(); return; }
+  if (a === 'trclose') { const t = $('#dkst .dktr'); if (t) { trailersDone(t); t.remove(); } return; }
   const e = DK.list[DK.i]; if (!e || DK.anim) return;
   if (a === 'info') return openD(e.it.key);
   if (a === 'trailer') return deckTrailer(e);
   if (['watch', 'nope', 'seen', 'loved'].includes(a)) return deckSwipe(a);
 }
 
+/* ---------- Taste engine ----------
+   Every title gets a fingerprint: genres, era, film or series, language, plus (fetched once and cached) its
+   keywords, budget scale, length and whether it's part of a series. Your profile is a weighted blend of the
+   fingerprints of what you love (strongest), watch, save and linger on, minus what you hide and skip.
+   Candidates are scored by how well their fingerprint matches. */
+const featKey = it => 'ft:' + it.key;
+function feats(it) {
+  const f = (it.g || []).map(g => 'g:' + g), y = +it.y;
+  if (y) f.push('e:' + Math.floor(y / 10) * 10);
+  f.push('t:' + it.k);
+  const r = MAP[featKey(it)];
+  if (r) { r.k.forEach(([id]) => f.push('w:' + id)); if (r.b) f.push('b:' + r.b); if (r.c) f.push('c:1'); else f.push('c:0'); if (r.l) f.push('l:' + (r.l === 'en' ? 'en' : 'x')); if (r.r) f.push('r:' + r.r); }
+  else if (it.lg) f.push('l:' + (it.lg === 'en' ? 'en' : 'x'));
+  return f;
+}
+const KWN = {};
+Object.keys(MAP).forEach(k => { if (k.startsWith('ft:') && MAP[k].k) MAP[k].k.forEach(([id, n]) => { KWN[id] = n; }); });
+async function fetchFeat(it) {
+  if (MAP[featKey(it)] || !it.id) return;
+  const d = await api(`/${it.k === 't' ? 'tv' : 'movie'}/${it.id}`, { append_to_response: 'keywords' });
+  const kw = ((d.keywords && (d.keywords.keywords || d.keywords.results)) || []).filter(k => !KW_SKIP.test(k.name)).slice(0, 14).map(k => [k.id, k.name]);
+  kw.forEach(([id, n]) => { KWN[id] = n; });
+  const rt = it.k === 't' ? ((d.episode_run_time || [])[0] || 0) : (d.runtime || 0);
+  MAP[featKey(it)] = { k: kw, b: it.k === 'm' && d.budget ? (d.budget >= 80e6 ? 'big' : d.budget >= 15e6 ? 'mid' : 'low') : '', c: d.belongs_to_collection ? 1 : 0, l: d.original_language || '', r: it.k === 'm' && rt ? (rt < 95 ? 's' : rt > 140 ? 'l' : 'm') : '' };
+  if (!it.lg && d.original_language) it.lg = d.original_language;
+  saveMap();
+}
+/* learn quietly in the background: fingerprints for everything in your lists and what you've lingered on */
+let featV = 0, learnBusy = false, LEARN = { done: 0, all: 0 };
+const sigItems = () => Object.keys(S.sig || {}).map(k => MAP['si:' + k]).filter(Boolean);
+function tasteSources() {
+  const out = new Map(), add = (k, w) => { const it = ITEMS[k] || S.items[k] || MAP['si:' + k]; if (!it || !it.key) return; const o = out.get(k) || { it, w: 0 }; o.w += w; out.set(k, o); };
+  S.loved.forEach(k => add(k, 3)); S.fav10.forEach(k => add(k, 1.5));
+  S.seen.forEach(k => { if (!S.loved.includes(k)) add(k, 1); });
+  S.watch.forEach(k => add(k, .8));
+  Object.entries(S.sig || {}).forEach(([k, v]) => add(k, Math.max(-1, Math.min(1.5, v[0]))));
+  S.nope.forEach(k => { const it = S.items[k]; if (!it) return; const c = MAP['col:' + k], why = S.nopeWhy[k]; let w = why === 'thing' ? 1.5 : why ? .3 : 1; if (!why && c && c.id) w = .35; if (!why && it.r && it.r < 6.3) w = Math.min(w, .4); add(k, -w); });
+  return [...out.values()];
+}
+async function learnTaste() {
+  if (learnBusy || !S.token) return; learnBusy = true;
+  try {
+    const src = tasteSources().sort((a, b) => Math.abs(b.w) - Math.abs(a.w)).slice(0, 180).map(x => x.it).filter(it => !MAP[featKey(it)]);
+    LEARN = { done: 0, all: src.length };
+    for (let i = 0; i < src.length; i += 6) {
+      await Promise.all(src.slice(i, i + 6).map(it => fetchFeat(it).catch(() => {})));
+      LEARN.done = Math.min(src.length, i + 6); featV++;
+      const lp = $('#learnp'); if (lp) lp.textContent = `Reading ${LEARN.done} of ${LEARN.all} titles`;
+    }
+  } finally { learnBusy = false; featV++; }
+}
+const learnSoon = debounce(() => learnTaste(), 2500);
+/* the profile: feature weights, discounted for features that turn up everywhere */
+let TP = { v: '', w: {}, n: 0, k: 1 };
+function profile() {
+  const v = ver + ':' + featV; if (TP.v === v) return TP;
+  const src = tasteSources(), w = {}, df = {};
+  src.forEach(({ it, w: x }) => { const f = feats(it); f.forEach(k => { w[k] = (w[k] || 0) + x / Math.sqrt(f.length); df[k] = (df[k] || 0) + 1; }); });
+  const n = src.length;
+  Object.keys(w).forEach(k => { const common = df[k] / Math.max(1, n); w[k] *= k[0] === 'w' ? (df[k] >= 2 ? 1.4 : .5) : (1 - .5 * common); });
+  TP = { v, w, n, k: 1 };
+  const raw = src.filter(s => s.w > 0).map(s => rawTaste(s.it)).sort((a, b) => b - a), p = raw[Math.floor(raw.length * .2)] || 1;
+  TP.k = p > 0 ? 1.4 / p : 1;
+  return TP;
+}
+function rawTaste(it) { const f = feats(it), w = TP.w; let s = 0; f.forEach(k => { s += w[k] || 0; }); return s / Math.sqrt(f.length || 1); }
+/* how well a title fits you: roughly -2 (not you at all) to +2 (very you); 0 when there's nothing to go on */
+function tasteScore(it) {
+  const P = profile(); if (P.n < 3) return 0;
+  let s = rawTaste(it) * P.k;
+  const r = MAP[featKey(it)]; if (r) r.k.forEach(([id]) => { const v = S.kpref[id] || 0; if (v > 0) s += .6; else if (v < 0) s -= 3; });
+  return Math.max(-2.5, Math.min(2.5, s));
+}
+const kwNever = it => { const r = MAP[featKey(it)]; return !!(r && r.k.some(([id]) => (S.kpref[id] || 0) < 0)); };
+/* keywords that define your taste, strongest first (only ones seen in more than one title) */
+function topThemes(sign = 1, n = 12) {
+  const P = profile(), cnt = {};
+  tasteSources().forEach(({ it, w }) => { if (Math.sign(w) !== sign) return; const r = MAP[featKey(it)]; if (r) r.k.forEach(([id]) => { cnt[id] = (cnt[id] || 0) + 1; }); });
+  return Object.keys(cnt).filter(id => cnt[id] >= 2 && KWN[id] && sign * (P.w['w:' + id] || 0) > 0).sort((a, b) => sign * (P.w['w:' + b] - P.w['w:' + a])).slice(0, n).map(id => ({ id: +id, n: KWN[id], v: Math.abs(P.w['w:' + id]), c: cnt[id] }));
+}
+/* plain-English picture of the profile */
+function tasteSummary() {
+  const src = tasteSources().filter(s => s.w > 0); if (src.length < 4) return null;
+  const tot = src.reduce((a, s) => a + s.w, 0), share = test => src.filter(s => test(s.it)).reduce((a, s) => a + s.w, 0) / tot;
+  const R = it => MAP[featKey(it)] || null, known = src.filter(s => R(s.it));
+  const kshare = test => { const t = known.reduce((a, s) => a + s.w, 0); return t ? known.filter(s => test(R(s.it), s.it)).reduce((a, s) => a + s.w, 0) / t : 0; };
+  const tv = share(it => it.k === 't'), anim = share(it => (it.g || []).includes(16));
+  const g = {}; src.forEach(({ it, w }) => (it.g || []).forEach(x => { if (GNAME[x] && x !== 16) g[x] = (g[x] || 0) + w; }));
+  const gs = Object.entries(g).sort((a, b) => b[1] - a[1]).slice(0, 3).map(e => GNAME[e[0]].toLowerCase().replace(' & ', ' and '));
+  const yrs = src.map(s => +s.it.y).filter(Boolean), after = y => yrs.filter(x => x >= y).length / (yrs.length || 1);
+  const era = after(2000) > .75 ? 'mostly from after 2000' : after(1990) < .4 ? 'with a soft spot for older classics' : after(2010) > .6 ? 'mostly recent' : 'from across the decades';
+  const big = kshare(r => r.b === 'big'), low = kshare(r => r.b === 'low'), col = kshare(r => r.c), foreign = kshare(r => r.l && r.l !== 'en');
+  const out = [];
+  out.push(`${tv > .6 ? 'Series' : tv < .25 ? 'Films' : 'Films and series'} in ${andList(gs)}, ${era}.`);
+  if (known.length >= 4) {
+    const bits = [];
+    if (big > .45) bits.push('big-budget'); else if (low > .35) bits.push('smaller, independent');
+    if (col > .5) bits.push('happy to follow a franchise'); else if (col < .25) bits.push('original stories over franchises');
+    if (anim > .15 && anim < .6) bits.push('with animation in the mix'); else if (anim >= .6) bits.push('mostly animation');
+    if (foreign > .25) bits.push('plenty not in English');
+    if (bits.length) out.push(bits[0].charAt(0).toUpperCase() + andList(bits).slice(1) + '.');
+  }
+  const th = topThemes(1, 4).map(t => t.n);
+  if (th.length >= 2) out.push(`Themes you keep coming back to: ${andList(th)}.`);
+  const pass = topThemes(-1, 3).map(t => t.n);
+  const pg = Object.entries(aversion()).filter(e => e[1] >= .3 && GNAME[e[0]]).slice(0, 2).map(e => GNAME[e[0]].toLowerCase());
+  if (pass.length || pg.length) out.push(`You tend to pass on ${andList([...pg, ...pass].slice(0, 3))}.`);
+  return out;
+}
+
+/* ---------- Behaviour signals from Picks ----------
+   a long look is a gentle yes, a quick swipe past a gentle no, a trailer watched most of the way a strong yes */
+function sig(it, dw) {
+  if (!it || !it.key) return; S.sig = S.sig || {};
+  const o = S.sig[it.key] || [0, 0]; o[0] = Math.max(-1, Math.min(2, o[0] + dw)); o[1] = Date.now(); S.sig[it.key] = o;
+  MAP['si:' + it.key] = packIt(it); saveMap();
+  const ks = Object.keys(S.sig); if (ks.length > 500) ks.sort((a, b) => S.sig[a][1] - S.sig[b][1]).slice(0, ks.length - 450).forEach(k => { delete S.sig[k]; delete MAP['si:' + k]; });
+  saveQuiet(); learnSoon();
+}
+let DW = null; /* the card being looked at: { it, t } */
+function dwellEnd(how) {
+  const d = DW; DW = null; if (!d) return;
+  const dt = Date.now() - d.t;
+  if (how === 'past') { if (dt < 1300) sig(d.it, -.25); else if (dt > 7000) sig(d.it, dt > 14000 ? .5 : .3); }
+}
+/* YouTube trailers report how far they've played (the embed's postMessage protocol, no extra script) */
+const TRW = new Map(); /* iframe → { it, d, t, opened } */
+function trackTrailer(fr, it) {
+  if (!fr || !it) return;
+  TRW.set(fr, { it, d: 0, t: 0, opened: Date.now() });
+  sig(it, .25);
+  fr.addEventListener('load', () => { try { fr.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*'); } catch (e) {} });
+}
+addEventListener('message', e => {
+  if (!/youtube/.test(e.origin || '')) return; let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+  const info = m && m.info; if (!info) return;
+  TRW.forEach((v, fr) => { if (fr.contentWindow === e.source) { if (info.duration) v.d = info.duration; if (info.currentTime != null) v.t = Math.max(v.t, info.currentTime); } });
+});
+function trailerDone(fr) {
+  const v = TRW.get(fr); if (!v) return; TRW.delete(fr);
+  const frac = v.d ? v.t / v.d : 0, secs = (Date.now() - v.opened) / 1000;
+  if (frac > .6 || (!v.d && secs > 70)) sig(v.it, .8); else if (secs < 8 || (v.d && frac < .12)) sig(v.it, -.3);
+}
+function trailersDone(root) { TRW.forEach((v, fr) => { if (!root || !fr.isConnected || root.contains(fr)) trailerDone(fr); }); }
+
+/* ---------- Tune: type what you're in the mood for ---------- */
+const GSYN = { 'sci-fi': 878, scifi: 878, 'science fiction': 878, romcom: [10749, 35], 'rom-com': [10749, 35], horror: 27, scary: 27, funny: 35, comedy: 35, animated: 16, cartoon: 16, anime: 16, thriller: 53, crime: 80, mystery: 9648, war: 10752, western: 37, documentary: 99, doc: 99, family: 10751, kids: 10751, fantasy: 14, romance: 10749, romantic: 10749, action: 28, adventure: 12, history: 36, historical: 36, musical: 10402, music: 10402, drama: 18 };
+async function parseTune(text) {
+  const out = [], parts = text.toLowerCase().split(/,|;|\band\b|\+/).map(x => x.trim()).filter(Boolean);
+  for (const p of parts) {
+    const dec = /^(?:the )?(?:19|20)?(\d)0'?s$/.exec(p.replace(/\s/g, ''));
+    if (dec) { let y = +dec[1] * 10; y += y >= 30 ? 1900 : 2000; if (/^(?:the)?(19|20)/.test(p.replace(/\s/g, ''))) y = +p.replace(/\D/g, '').slice(0, 4); out.push({ t: 'd', y, n: y + 's' }); continue; }
+    if (/^(series|tv|shows?)$/.test(p)) { out.push({ t: 'kind', v: 't', n: 'Series' }); continue; }
+    if (/^(films?|movies?)$/.test(p)) { out.push({ t: 'kind', v: 'm', n: 'Films' }); continue; }
+    if (/^(short|quick)$/.test(p)) { out.push({ t: 'len', v: 's', n: 'Short' }); continue; }
+    if (/^(long|epic)$/.test(p)) { out.push({ t: 'len', v: 'l', n: 'Long' }); continue; }
+    const mood = MOODS.find(m => m[0] === p || m[1].toLowerCase() === p);
+    const gn = Object.entries(GNAME).find(([, n]) => n.toLowerCase() === p), gs = GSYN[p];
+    if (gs || gn) { const ids = gs ? [].concat(gs) : [+gn[0]]; out.push({ t: 'g', ids, n: gn ? gn[1] : p.charAt(0).toUpperCase() + p.slice(1) }); continue; }
+    if (mood) { out.push({ t: 'm', ids: mood[2], n: mood[1] }); continue; }
+    try {
+      const r = await api('/search/keyword', { query: p }), res = r.results || [];
+      const hit = res.find(k => k.name.toLowerCase() === p) || res.find(k => k.name.toLowerCase().startsWith(p)) || res[0];
+      if (hit) { KWN[hit.id] = hit.name; out.push({ t: 'k', id: hit.id, n: hit.name.charAt(0).toUpperCase() + hit.name.slice(1) }); }
+    } catch (e) {}
+  }
+  return out;
+}
+const tuneOn = () => (S.tune || []).length > 0;
+const tuneLabel = () => (S.tune || []).map(c => c.n).join(' · ');
+function tuneQuery() {
+  const T = S.tune || [], m = { sort_by: 'vote_count.desc', 'vote_count.gte': 120 };
+  const g = T.filter(c => c.t === 'g').flatMap(c => c.ids), md = T.filter(c => c.t === 'm').flatMap(c => c.ids), k = T.filter(c => c.t === 'k').map(c => c.id), d = T.filter(c => c.t === 'd').map(c => c.y), ln = T.find(c => c.t === 'len');
+  if (g.length) m.with_genres = [...new Set(g)].join(',');
+  else if (md.length) m.with_genres = [...new Set(md)].join('|');
+  if (k.length) m.with_keywords = k.join('|');
+  if (d.length) { m['primary_release_date.gte'] = Math.min(...d) + '-01-01'; m['primary_release_date.lte'] = (Math.max(...d) + 9) + '-12-31'; }
+  if (ln) { m['with_runtime.gte'] = ln.v === 's' ? 0 : 140; m['with_runtime.lte'] = ln.v === 's' ? 99 : 999; }
+  const kind = (T.find(c => c.t === 'kind') || {}).v;
+  return { m, films: kind !== 't', tv: kind !== 'm' && !ln };
+}
+/* discover with the tune; series get the same filters translated (keywords carried over) */
+function tuned(page) {
+  const q = tuneQuery(), base = Object.assign({}, q.m), kw = base.with_keywords; delete base.with_keywords;
+  let t = null; if (q.tv) { const tv = tvify(base); if (tv) { t = tv; if (kw) t.with_keywords = kw; t['vote_count.gte'] = 40; } }
+  return disc(q.films ? q.m : null, page, t, true);
+}
+const tuneChips = () => (S.tune || []).map((c, i) => `<button class="tchip" data-untune="${i}" aria-label="Remove ${esc(c.n)}">${esc(c.n)}${I.x}</button>`).join('');
+const tuneBar = id => `<form class="tune" data-tuneform><label>${I.edit}<input id="${id}" type="search" placeholder="Tune it: time travel, 90s, funny" autocomplete="off"></label></form><div class="tchips" id="${id}c">${tuneChips()}${tuneOn() ? '<button class="tchip clr" data-untune="all">Clear</button>' : ''}</div>`;
+async function addTune(text, from) {
+  const add = await parseTune(text); if (!add.length) { flash('Couldn\'t find anything for that'); return; }
+  S.tune = [...(S.tune || []), ...add].slice(-6); save(); DK = null;
+  afterTune(from);
+}
+function afterTune(from) {
+  if (from === 'picks' && !sheet.hidden) { const c = $('#tpc'); if (c) c.innerHTML = tuneChips() + (tuneOn() ? '<button class="tchip clr" data-untune="all">Clear</button>' : ''); dirty = true; return; }
+  if (last === 'home') { route(true); window.scrollTo(0, 0); }
+}
+function tuneSheet() {
+  cur = curP = null; hist = []; show();
+  panel.innerHTML = sbar() + `<h2 class="ph">Tune your picks</h2><p class="meta">Type a theme, genre, decade or mood. Picks leans hard into it until you clear it.</p>` + tuneBar('tpq').replace('id="tpqc"', 'id="tpc"');
+  setTimeout(() => { const i = $('#tpq'); if (i) i.focus(); }, 300);
+}
 /* ---------- Tonight's picks on Home: a remembered top 10, refreshed daily ---------- */
-const packIt = it => ({ key: it.key, id: it.id, k: it.k, t: it.t, y: it.y, p: it.p, b: it.b || null, g: it.g || [], r: it.r || 0, vc: it.vc || 0, ov: (it.ov || '').slice(0, 400) });
+const packIt = it => ({ key: it.key, id: it.id, k: it.k, t: it.t, y: it.y, p: it.p, b: it.b || null, g: it.g || [], r: it.r || 0, vc: it.vc || 0, lg: it.lg || '', ov: (it.ov || '').slice(0, 400) });
 const saveQuiet = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 async function topTen() {
   const ok = it => it && it.t && kindOk(it) && !S.seen.includes(it.key) && !S.nope.includes(it.key);
@@ -1910,6 +2132,9 @@ async function topTen() {
     const [a, b, c] = await Promise.all([trending().catch(() => []), disc({ sort_by: 'popularity.desc', 'vote_count.gte': 2000, 'vote_average.gte': 7 }, 1, { sort_by: 'popularity.desc', 'vote_count.gte': 500, 'vote_average.gte': 7.5 }).catch(() => []), disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 6000 }, 1, { sort_by: 'vote_average.desc', 'vote_count.gte': 1500 }).catch(() => [])]);
     cand = cand.concat(a.filter(good).map(it => ({ it, why: 'Trending this week.', s: fameScore(it) + prefBoost(it) })), b.filter(good).map(it => ({ it, why: 'Popular and acclaimed.', s: fameScore(it) + prefBoost(it) })), c.filter(good).map(it => ({ it, why: 'One of the all-time greats.', s: fameScore(it) + prefBoost(it) - .3 })));
   }
+  /* read the fingerprints of the front-runners so the final order reflects your taste in detail */
+  await Promise.race([Promise.all(cand.sort((x, y) => y.s - x.s).slice(0, 24).map(c => fetchFeat(c.it).catch(() => {}))), sleep(2500)]);
+  cand.forEach(c => { c.s += tasteScore(c.it) * .9; if (kwNever(c.it)) c.s -= 9; });
   cand.sort((x, y) => y.s - x.s);
   const subs = await Promise.all(cand.slice(0, 30).map(c => firstUnseen(c.it).catch(() => null)));
   for (let i = 0; i < cand.length && keep.length < 10; i++) {
@@ -1975,6 +2200,7 @@ document.addEventListener('click', e => {
     return refreshYou();
   }
   if (ds.fsheet !== undefined) return filterSheet();
+  if (ds.untune !== undefined) { S.tune = ds.untune === 'all' ? [] : (S.tune || []).filter((c, i) => i !== +ds.untune); save(); DK = null; return afterTune(sheet.hidden ? '' : 'picks'); }
   if (ds.wheel !== undefined) return wheelSheet();
   if (ds.focus) { const f = $('#' + ds.focus); if (f) f.focus(); return; }
   if (ds.noop !== undefined) return;
@@ -1998,7 +2224,7 @@ document.addEventListener('click', e => {
   if (ds.obrank) { const i = OB.rank.indexOf(ds.obrank); if (i >= 0) OB.rank.splice(i, 1); else if (OB.rank.length < 5) OB.rank.push(ds.obrank); return onboard(); }
   if (ds.obkind !== undefined) { S.kind = ds.obkind; save(); syncTop(); return onboard(); }
   if (ds.redo !== undefined) { OB = null; location.hash = 'welcome'; return; }
-  if (ds.gp || ds.mood || ds.era || ds.len !== undefined || ds.subs !== undefined || ds.svc || ds.svcmode || ds.theme || ds.accent) return tasteAct(ds);
+  if (ds.gp || ds.kp || ds.mood || ds.era || ds.len !== undefined || ds.subs !== undefined || ds.svc || ds.svcmode || ds.theme || ds.accent) return tasteAct(ds);
   if (ds.act) {
     toggle(ds.act, ds.id); dirty = true;
     if (!sheet.hidden) { sheetLists(ds.id); return; }
@@ -2008,7 +2234,7 @@ document.addEventListener('click', e => {
   if (ds.open) return openD(ds.open);
   if (ds.person) return openP(ds.person, ds.pn || '');
   if (ds.back !== undefined) return goBack();
-  if (ds.trailer) { t.outerHTML = `<iframe class="trf" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(ds.trailer)}?autoplay=1&playsinline=1&rel=0" title="Trailer" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`; return; }
+  if (ds.trailer) { t.outerHTML = `<iframe class="trf" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(ds.trailer)}?autoplay=1&playsinline=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}" title="Trailer" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`; const fr = panel.querySelector('iframe.trf'); if (fr && cur && ITEMS[cur]) trackTrailer(fr, ITEMS[cur]); return; }
   if (ds.fav) {
     toggleFav(ds.fav, ds.fn, ds.fd, ds.fp);
     if (!sheet.hidden) { dirty = true; t.setAttribute('aria-pressed', String(isFav(ds.fav))); t.innerHTML = I.star + (isFav(ds.fav) ? 'In your favourites' : 'Add to favourites'); return; }
@@ -2032,11 +2258,12 @@ document.addEventListener('click', e => {
   if (ds.exp !== undefined) { const ta = $('#exp'), m = $('#expmsg'); const fb = () => { ta.focus(); ta.select(); if (m) m.textContent = 'Selected. Copy it with your device\'s copy option.'; }; if (navigator.clipboard) navigator.clipboard.writeText(ta.value).then(() => { if (m) m.textContent = 'Copied. Now paste it into Library on your other device.'; }, fb); else fb(); return; }
   if (ds.tok !== undefined) { S.token = ''; memo.clear(); save(); return route(true); }
   if (ds.wipe !== undefined) {
-    if (t.dataset.armed) { const tok = S.token, reg = S.region; S = { token: tok, region: reg, seen: [], loved: [], watch: [], nope: [], fav: [], items: {}, hide: true, kind: '', lib: 'watch', start: S.start, deckHint: S.deckHint, moods: [], gpref: {}, eras: [], len: '', subs: true, svc: ['any'], svcMode: 'prefer', home: null, theme: S.theme, acc: S.acc, auto: null, autoSeen: [], nopeWhy: {}, queue: [], fav10: [], lay: {}, lowres: S.lowres, onboarded: false }; DK = null; OB = null; save(); syncTop(); return route(true); }
+    if (t.dataset.armed) { const tok = S.token, reg = S.region; S = { token: tok, region: reg, seen: [], loved: [], watch: [], nope: [], fav: [], items: {}, hide: true, kind: '', lib: 'watch', start: S.start, deckHint: S.deckHint, moods: [], gpref: {}, eras: [], len: '', subs: true, svc: ['any'], svcMode: 'prefer', home: null, theme: S.theme, acc: S.acc, auto: null, autoSeen: [], nopeWhy: {}, queue: [], fav10: [], lay: {}, sig: {}, kpref: {}, tune: [], lowres: S.lowres, onboarded: false }; DK = null; OB = null; save(); syncTop(); return route(true); }
     t.dataset.armed = '1'; t.textContent = 'Tap again to clear everything'; return;
   }
 });
 sheet.addEventListener('click', e => { if (e.target === sheet) closeD(); });
+document.addEventListener('submit', e => { const f = e.target.closest('[data-tuneform]'); if (!f) return; e.preventDefault(); const i = f.querySelector('input'), v = i.value.trim(); if (!v) return; i.blur(); i.value = ''; addTune(v, sheet.hidden ? '' : 'picks'); });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !sheet.hidden) return closeD();
   if (last !== 'picks' || !sheet.hidden || !DK || /INPUT|TEXTAREA|SELECT/.test(document.activeElement && document.activeElement.tagName)) return;
@@ -2062,7 +2289,7 @@ if (/debug/.test(location.search)) {
   ['touchend', 'touchcancel', 'pointercancel', 'contextmenu', 'dragstart', 'selectstart', 'click'].forEach(n => addEventListener(n, () => put(n + ' ' + ms() + (pd ? ' pd:' + (pd.carry ? 'carry' : pd.live ? 'live' : 'wait') : '')), { capture: true, passive: true }));
   put('ready');
 }
-if (S.token) ready = loadGenres();
+if (S.token) { ready = loadGenres(); ready.then(() => setTimeout(learnTaste, 3500)).catch(() => {}); }
 if (S.token && !location.hash && S.start !== 'home') history.replaceState(null, '', '#picks');
 route(true);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

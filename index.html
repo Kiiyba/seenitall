@@ -451,6 +451,26 @@ body.pdz .view .cd,body.pdz .view .cd img{user-select:none;-webkit-user-select:n
 .pkn{font-size:14px;line-height:1.25}
 .pkc small{color:var(--mute);font-size:12px;line-height:1.3}
 .pkc.pkempty .pkl{border:1.5px dashed var(--line);background:none;box-shadow:none}
+/* Tune */
+.tunewrap{margin-top:14px}
+.tune label{display:flex;align-items:center;gap:10px;min-height:46px;padding:0 14px;border-radius:23px;background:var(--card);color:var(--mute);box-shadow:inset 0 1px 3px rgba(0,0,0,.08);transition:box-shadow .4s ease}
+.tune label:focus-within{box-shadow:inset 0 0 0 1.5px var(--acc)}
+.tune input{flex:1;border:0;background:none;font:15px Inter,sans-serif;color:var(--ink);outline:none;min-height:44px}
+.tune svg{width:18px;height:18px;color:var(--acc)}
+.tchips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:8px calc(-1 * var(--gut)) 0;padding:0 var(--gut)}
+.tchips:empty{display:none}
+.tchips::-webkit-scrollbar{display:none}
+.tchip{flex:none;display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 8px 0 12px;border-radius:16px;background:var(--acc);color:var(--onAcc,#fff);font-size:13.5px;font-weight:600;animation:rise2 .45s cubic-bezier(.22,.9,.24,1) both}
+.tchip svg{width:14px;height:14px}
+.tchip.clr{background:none;color:var(--mute);padding:0 10px}
+.panel .tune{margin-top:16px}
+.dktr2{display:flex;align-items:center;gap:8px}
+.dktune{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);color:#fff;backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4)}
+.dktune svg{width:17px;height:17px}
+.dktune.on{background:var(--acc);border-color:var(--acc);color:var(--onAcc,#fff)}
+.tcard .eyb{display:block;margin-bottom:8px}
+.tcard .pline{margin:0 0 8px;font-size:17px}
+.tcard .meta{margin-top:10px}
 /* first-run setup */
 body.onb .top,body.onb .tabs{display:none}
 body.onb{padding-bottom:0}
@@ -561,7 +581,7 @@ body.decking .top,body.decking .tabs,body.decking .view{display:none}
   <a href="#you" data-tab="you"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>You</a>
 </nav>
 <div class="sheet" id="sheet" hidden><div class="panel" id="panel" role="dialog" aria-modal="true" aria-label="Details" tabindex="-1"></div></div>
-<script src="data.js?v=25"></script>
-<script src="app.js?v=25"></script>
+<script src="data.js?v=26"></script>
+<script src="app.js?v=26"></script>
 </body>
 </html>
