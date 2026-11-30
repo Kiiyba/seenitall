@@ -2,7 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
-const VER = 24;
+const VER = 25;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -440,7 +440,7 @@ function discBody() {
 function wheelSheet() {
   cur = curP = null; hist = []; show();
   let [h, sa, v] = hexHsv(S.acc || '#e5383b');
-  panel.innerHTML = sbar() + `<h2 class="ph">Any colour</h2><p class="meta">Drag around the wheel, and use the slider for brightness. Text adjusts itself so it stays readable.</p><div class="wheel" id="wheel"><span class="wdot" id="wdot"></span></div><input class="wl" id="wl" type="range" min="30" max="100" value="${Math.round(v)}" aria-label="Brightness"><div class="wprev"><span class="lnk">Links look like this</span><button class="b pri" data-close>Use this colour</button></div>`;
+  panel.innerHTML = sbar() + `<h2 class="ph">Any colour</h2><p class="meta">Drag around the wheel, and use the slider for brightness.</p><div class="wheel" id="wheel"><span class="wdot" id="wdot"></span></div><input class="wl" id="wl" type="range" min="30" max="100" value="${Math.round(v)}" aria-label="Brightness"><div class="wprev"><span class="lnk">Links look like this</span><button class="b pri" data-close>Use this colour</button></div>`;
   const wh = $('#wheel'), dot = $('#wdot'), sl = $('#wl');
   const paint = () => { S.acc = hsvHex(h, sa, v); applyLook(); wh.style.setProperty('--wv', v); const R = wh.clientWidth / 2, a = h * Math.PI / 180, d = R * Math.min(1, sa / 100); dot.style.left = (R + Math.cos(a) * d) + 'px'; dot.style.top = (R + Math.sin(a) * d) + 'px'; };
   const pick = e => { const r = wh.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2; h = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360; sa = Math.min(100, Math.hypot(x, y) / (r.width / 2) * 100); paint(); };
@@ -868,8 +868,7 @@ function applyLook() {
   const acc = S.acc || '#e5383b';
   r.style.setProperty('--onAcc', lum(acc) > .4 ? '#141414' : '#fff');
   /* accent used as text: darkened just enough on light backgrounds, lightened on dark ones, so any colour stays readable */
-  let L = acc, D = acc; for (let i = 0; i < 20 && contrast(L, '#ffffff') < 3.2; i++) L = blend(L, '#000000', .1); for (let i = 0; i < 20 && contrast(D, '#0d0d10') < 3.2; i++) D = blend(D, '#ffffff', .1);
-  r.style.setProperty('--accTx', `light-dark(${L}, ${D})`);
+  r.style.setProperty('--accTx', acc); /* the accent is used exactly as chosen, everywhere */
 }
 
 /* ---------- Home rows: a library of rows you can switch on, hide and reorder ---------- */
