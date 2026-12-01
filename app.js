@@ -2,7 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
-const VER = 29;
+const VER = 30;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -1079,7 +1079,7 @@ function homeDrag() {
 /* ---------- Watchlist, Loved and Seen: each one is a mini Home ---------- */
 const LISTS = { w: ['watch', 'Watchlist', '#watch'], l: ['loved', 'Loved', '#list/loved'], s: ['seen', 'Seen', '#list/seen'] };
 const LBY = { watch: 'w', loved: 'l', seen: 's' };
-let LSUB = '', QAV = '';
+let LSUB = '';
 const plain = h => h.replace(/<span class="bd">.*?<\/span><\/span>/, '');
 const lcard = it => (last === 'list' && LSUB === 'seen') ? card(it) : plain(card(it));
 const listItems = L => S[LISTS[L][0]].map(k => ITEMS[k] || S.items[k]).filter(it => it && it.t && kindOk(it));
@@ -1217,32 +1217,54 @@ function wlTop() {
   return listItems('w').filter(it => !q.has(it.key)).map(it => ({ it, s: (it.r || 6) + .9 * Math.log10((it.vc || 0) + 1) + prefBoost(it) + .5 * Math.max(0, ...(it.g || []).map(g => (c[g] || 0) / mx)) + tasteScore(it) * .8 - avOf(it) + (hash(today + it.key) % 100) / 220 }))
     .sort((a, b) => b.s - a.s).slice(0, 10).map(x => x.it);
 }
+/* search inside a list: title, year, genres, themes and film/series all count; every word has to match */
+const LSQ = {};
+function lsMatch(it, q) {
+  const words = norm(q).trim().split(/\s+/).filter(Boolean); if (!words.length) return true;
+  const r = MAP['ft:' + it.key], hay = norm([it.t, it.y, ...(it.g || []).map(g => GNAME[g] || ''), it.k === 't' ? 'series tv show' : 'film movie', ...(r ? r.k.map(k => k[1]) : [])].join(' '));
+  return words.every(w => hay.includes(w));
+}
+const lsBox = (pg, ph) => `<div class="pad lsrch"><div class="search"><label for="lsq">${I.search}<input id="lsq" type="search" placeholder="${esc(ph)}" autocomplete="off" value="${esc(LSQ[pg] || '')}"></label></div></div><div class="pad" id="lsres"></div>`;
+function lsWire(pg, items, extra) {
+  const inp = $('#lsq'); if (!inp) return;
+  const run = () => {
+    const q = inp.value, res = $('#lsres'); LSQ[pg] = q; if (!res) return;
+    const on = !!q.trim(); view.classList.toggle('lsearching', on);
+    if (!on) { res.innerHTML = ''; if (extra) extra(''); return; }
+    const n = norm(q.trim()), hits = items.filter(it => lsMatch(it, q)).sort((a, b) => (norm(b.t).startsWith(n) ? 1 : 0) - (norm(a.t).startsWith(n) ? 1 : 0));
+    res.innerHTML = `<p class="meta lscount">${hits.length ? `${hits.length} match${hits.length === 1 ? '' : 'es'}` : 'Nothing here matches that'}</p>${hits.length ? `<div class="grid lsgrid">${hits.slice(0, 120).map(lcard).join('')}</div>` : ''}${extra ? '<div id="lsx"></div>' : ''}`;
+    if (extra) extra(q);
+  };
+  inp.addEventListener('input', debounce(run, 160));
+  if (inp.value.trim()) run();
+}
 function watchPage() {
   const all = listItems('w');
   if (!all.length) { view.innerHTML = `<div class="pad"><h1 class="ttl">Watchlist</h1><div class="lempty">${I.bookmark}<b>Nothing saved yet</b><span>Swipe right in Picks, or tap Watchlist on any title, and it lands here.</span><a class="b pri" href="#picks">Open Picks</a></div></div>` + plRowHTML(); return; }
-  let h = `<div class="pad lhead"><h1 class="ttl">Watchlist</h1></div>` + zoneHTML('queue');
+  let h = `<div class="pad lhead"><h1 class="ttl">Watchlist</h1></div>` + lsBox('w', `Search your watchlist`) + zoneHTML('queue');
   const top = wlTop();
   if (top.length >= 2) h += `<section class="sh" id="wtop" data-lazy>${head('', 'Top 10 to watch', 'Picked from your watchlist, refreshed daily', '')}<div class="row rk10" tabindex="0">${top.map((it, i) => plain(card(it)).replace('<button class="cd"', `<button class="cd" data-rank="${i + 1}"`)).join('')}</div></section>`;
   h += plRowHTML() + statsHTML('w', all) + layRows(listA('w')) + ADDROW;
-  view.innerHTML = h; arm(view); homeDrag(); posterDrag(); fitText(view); statsFill(all);
+  view.innerHTML = h; arm(view); homeDrag(); posterDrag(); fitText(view); statsFill(all); lsWire('w', all);
 }
 function listPage(sub) {
   LSUB = sub;
   const back = `<a class="yback" href="#you">${I.l}You</a>`;
   if (sub === 'nope') {
     const all = S.nope.slice().reverse().map(k => ITEMS[k] || S.items[k]).filter(it => it && kindOk(it));
-    view.innerHTML = `<div class="pad lhead">${back}<h1 class="ttl">Hidden</h1><p class="meta">${all.length ? 'Tap a title to bring it back' : 'Titles you mark Not interested land here'}</p></div><div class="pad"><div class="grid hgrid">${all.map(it => plain(card(it))).join('')}</div></div>`;
+    view.innerHTML = `<div class="pad lhead">${back}<h1 class="ttl">Hidden</h1><p class="meta">${all.length ? 'Tap a title to bring it back' : 'Titles you mark Not interested land here'}</p></div>${all.length ? lsBox('h', 'Search what you\'ve hidden') : ''}<div class="pad"><div class="grid hgrid">${all.map(it => plain(card(it))).join('')}</div></div>`;
+    lsWire('h', all);
     return;
   }
   const L = LBY[sub]; if (!L || L === 'w') { location.replace(L === 'w' ? '#watch' : '#you'); return; }
   const all = listItems(L);
-  let h = `<div class="pad lhead">${back}<h1 class="ttl">${LISTS[L][1]}</h1></div>`;
+  let h = `<div class="pad lhead">${back}<h1 class="ttl">${LISTS[L][1]}</h1></div>` + (all.length || L === 's' ? lsBox(L, L === 's' ? 'Search what you\'ve seen, or add something' : 'Search what you love') : '');
   if (L === 'l') h += all.length ? zoneHTML('fav10') : `<div class="pad"><div class="lempty">${I.heart}<b>Nothing loved yet</b><span>Heart the things you love and they collect here, ready for your top 10.</span></div></div>`;
   h += statsHTML(L, all);
-  if (L === 's') h += `<div class="pad addseen"><div class="search"><label for="qa">${I.search}<input id="qa" type="search" placeholder="Add something you've seen" autocomplete="off" value="${esc(QAV)}"></label></div><div id="qal"></div></div>`;
   h += layRows(listA(L)) + (all.length ? ADDROW : '');
   view.innerHTML = h; arm(view); homeDrag(); posterDrag(); fitText(view); statsFill(all);
-  const qa = $('#qa'); if (qa) { qa.addEventListener('input', debounce(() => { QAV = qa.value; if (qa.value.trim()) qaList(qa.value); else $('#qal').innerHTML = ''; }, 300)); if (QAV.trim()) qaList(QAV); }
+  /* on Seen, the same box also finds things to add from everywhere */
+  lsWire(L, all, L === 's' ? q => { const x = $('#lsx'); if (!x) return; x.innerHTML = q.trim() ? `<h3 class="lsh">Add from everywhere</h3><div id="qal"></div>` : ''; if (q.trim()) qaList(q); } : null);
 }
 
 /* hold a poster, then drag it into a zone; drag one out of a zone to take it off */
