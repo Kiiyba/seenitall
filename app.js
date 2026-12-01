@@ -2,7 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
-const VER = 27;
+const VER = 28;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -24,7 +24,8 @@ let S = null; try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
 S = Object.assign({ token: '', region: 'GB', seen: [], loved: [], watch: [], nope: [], fav: [], items: {}, hide: true, kind: '', lib: 'watch', start: 'picks', deckHint: false, moods: [], gpref: {}, eras: [], len: '', subs: true, svc: ['any'], svcMode: 'prefer', home: null, theme: 'auto', acc: '#e5383b', auto: null, autoSeen: [], nopeWhy: {}, queue: [], fav10: [], lay: {}, sig: {}, kpref: {}, tune: [], lowres: !!(navigator.connection && navigator.connection.saveData) }, S && typeof S === 'object' ? S : {});
 let MAP = {}; try { MAP = JSON.parse(localStorage.getItem(MKEY)) || {}; } catch (e) {}
 let ver = 0;
-const save = () => { ver++; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+let onSaved = null;
+const save = () => { ver++; if (onSaved) onSaved(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 const saveMap = debounce(() => { try { localStorage.setItem(MKEY, JSON.stringify(MAP)); } catch (e) {} }, 600);
 
 /* ---------- curated data ---------- */
@@ -693,7 +694,9 @@ function setup(msg) {
   <p>SeenItAll gets its films, posters, trailers and streaming info from TMDB, the free film database. It needs your free TMDB key to do that. You only do this once, and it's saved on this device.</p>
   <ol><li>Sign in at <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org → Settings → API</a></li><li>Copy the <b>API Read Access Token</b>, the long one starting <i>eyJ</i></li><li>Paste it below</li></ol>
   <form id="tokf"><div class="search"><label for="tok"><input id="tok" type="password" autocomplete="off" placeholder="Paste your token" value=""></label></div><button class="b pri" type="submit">Connect</button></form>
-  <p class="meta" id="tokmsg">${esc(msg || '')}</p></div>`;
+  <p class="meta" id="tokmsg">${esc(msg || '')}</p>
+  <h2 class="bh" style="margin-top:34px">Already use SeenItAll?</h2><p class="meta">Sign in and your lists, settings and TMDB key come with you.</p>${signInForm()}</div>`;
+  googleReady().then(g => { const el = $('#acg'); if (el && g) el.innerHTML = `<button class="b gbtn" data-google>Continue with Google</button>`; });
   $('#tokf').addEventListener('submit', async e => {
     e.preventDefault();
     const v = $('#tok').value.trim(); if (!v) return;
@@ -1405,6 +1408,159 @@ async function computeAuto() {
   } finally { autoBusy = false; }
 }
 
+/* ---------- Account and sync (Supabase) ----------
+   The app works fully signed out. Signing in keeps a private copy of your lists and settings in your account,
+   so every device you sign in on stays the same. Sync is a three-way merge against the last synced copy:
+   whatever changed on this device and whatever changed elsewhere are both kept, and removals carry over too. */
+const SB_URL = 'https://bsegnkffvbwfjeqgyxqi.supabase.co', SB_KEY = 'sb_publishable_N5vk7c_78aDjWGIG8WjjxA_NGzSc07i';
+const BKEY = 'seenitall.base';
+let SB = null, sbP = null, ME = null, PROF = null, SYNC = { busy: false, at: 0, err: '', again: false }, GOOGLE = null;
+const sbStored = () => { try { return Object.keys(localStorage).some(k => /^sb-.*-auth-token/.test(k)); } catch (e) { return false; } };
+function sbLoad() {
+  return sbP || (sbP = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = 'sb.js?v=' + VER;
+    s.onload = () => {
+      SB = window.supabase.createClient(SB_URL, SB_KEY, { auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true, autoRefreshToken: true } });
+      SB.auth.onAuthStateChange((ev, session) => setTimeout(() => onAuth(session, ev), 0));
+      res(SB);
+    };
+    s.onerror = () => { sbP = null; rej(new Error('Couldn\'t reach the account service. Check your connection.')); };
+    document.head.appendChild(s);
+  }));
+}
+/* lists keep their order; everything else is compared as a whole value */
+const SYNC_LISTS = ['seen', 'loved', 'watch', 'nope', 'queue', 'fav10'];
+const SYNC_FIELDS = ['home', 'lay', 'gpref', 'kpref', 'moods', 'eras', 'len', 'subs', 'svc', 'svcMode', 'region', 'theme', 'acc', 'hide', 'kind', 'nopeWhy', 'tune', 'auto', 'autoSeen', 'onboarded', 'deckHint', 'token'];
+function syncPack(src) {
+  const o = { v: 1 }; SYNC_LISTS.forEach(k => { o[k] = (src[k] || []).slice(); }); SYNC_FIELDS.forEach(k => { if (src[k] !== undefined) o[k] = src[k]; });
+  o.fav = (src.fav || []).slice(); o.items = Object.assign({}, src.items); o.sig = Object.assign({}, src.sig);
+  return JSON.parse(JSON.stringify(o));
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function mergeList(base, loc, rem) {
+  base = base || []; loc = loc || []; rem = rem || [];
+  if (same(rem, base)) return loc.slice(); if (same(loc, base)) return rem.slice();
+  const b = new Set(base), l = new Set(loc), r = new Set(rem);
+  const gone = new Set([...base.filter(k => !l.has(k)), ...base.filter(k => !r.has(k))]);
+  const out = rem.filter(k => !gone.has(k));
+  loc.forEach(k => { if (!gone.has(k) && !out.includes(k)) out.push(k); });
+  void b; return out;
+}
+function syncMerge(base, loc, rem) {
+  base = base || {}; const out = { v: 1 };
+  SYNC_LISTS.forEach(k => { out[k] = mergeList(base[k], loc[k], rem[k]); });
+  const first = !base.v; base = base.v ? base : {};
+  SYNC_FIELDS.forEach(k => { let v = first ? (rem[k] !== undefined ? rem[k] : loc[k]) : (!same(loc[k], base[k]) ? loc[k] : rem[k] !== undefined ? rem[k] : loc[k]); if (k === 'token') v = v || loc.token || rem.token || ''; if (v !== undefined) out[k] = v; });
+  const fb = (base.fav || []).map(f => f.id), fl = (loc.fav || []).map(f => f.id), fr = (rem.fav || []).map(f => f.id), fids = mergeList(fb, fl, fr), fby = {};
+  [...(rem.fav || []), ...(loc.fav || [])].forEach(f => { fby[f.id] = f; }); out.fav = fids.map(id => fby[id]).filter(Boolean);
+  out.items = Object.assign({}, rem.items, loc.items);
+  const sg = Object.assign({}, rem.sig); Object.entries(loc.sig || {}).forEach(([k, v]) => { if (!sg[k] || v[1] >= sg[k][1]) sg[k] = v; }); out.sig = sg;
+  /* tidy: loved implies seen; a watchlist title you've since seen leaves the watchlist; snapshots only for listed titles */
+  out.loved.forEach(k => { if (!out.seen.includes(k)) out.seen.push(k); });
+  out.watch = out.watch.filter(k => !out.seen.includes(k) && !out.nope.includes(k));
+  out.queue = out.queue.filter(k => out.watch.includes(k)); out.fav10 = out.fav10.filter(k => out.loved.includes(k)).slice(0, 10);
+  const keep = new Set([...out.seen, ...out.watch, ...out.nope]); Object.keys(out.items).forEach(k => { if (!keep.has(k)) delete out.items[k]; });
+  return out;
+}
+const getBase = () => { try { return JSON.parse(localStorage.getItem(BKEY)) || null; } catch (e) { return null; } };
+const setBase = b => { try { if (b) localStorage.setItem(BKEY, JSON.stringify(b)); else localStorage.removeItem(BKEY); } catch (e) {} };
+async function syncNow(quiet) {
+  if (!SB || !ME) return; if (SYNC.busy) { SYNC.again = true; return; }
+  SYNC.busy = true; SYNC.err = ''; paintSync();
+  try {
+    const { data: row, error } = await SB.from('user_data').select('data,updated_at').eq('user_id', ME.id).maybeSingle();
+    if (error) throw error;
+    const loc = syncPack(S), rem = row && row.data && row.data.v ? row.data : null, base = getBase();
+    const merged = rem ? syncMerge(base, loc, rem) : loc;
+    const before = JSON.stringify(syncPack(S));
+    SYNC_LISTS.concat(SYNC_FIELDS, ['fav', 'items', 'sig']).forEach(k => { if (merged[k] !== undefined) S[k] = merged[k]; });
+    Object.values(S.items).forEach(it => { if (it && it.key && !ITEMS[it.key]) ITEMS[it.key] = Object.assign({}, it); });
+    saveQuiet(); ver++;
+    if (!rem || !same(rem, merged)) { const { error: e2 } = await SB.from('user_data').upsert({ user_id: ME.id, data: merged, updated_at: new Date().toISOString() }); if (e2) throw e2; }
+    setBase(merged); SYNC.at = Date.now();
+    if (JSON.stringify(syncPack(S)) !== before) { applyLook(); syncTop(); DK = null; S.top = null; if (!quiet || last !== 'picks') route(true); }
+  } catch (e) { SYNC.err = /42501|permission/i.test((e && (e.code || e.message)) || '') ? 'The database isn\'t letting the app in yet. Run the grant lines in Supabase.' : (e && e.message) || 'Sync failed'; }
+  finally { SYNC.busy = false; paintSync(); if (SYNC.again) { SYNC.again = false; syncNow(true); } }
+}
+const syncSoon = debounce(() => syncNow(true), 4000);
+onSaved = () => { if (ME) syncSoon(); };
+function paintSync() { const el = $('#syncst'); if (el) el.textContent = syncLabel(); }
+function syncLabel() {
+  if (SYNC.busy) return 'Syncing';
+  if (SYNC.err) return SYNC.err;
+  if (!SYNC.at) return 'Not synced yet';
+  const s = Math.round((Date.now() - SYNC.at) / 1000);
+  return 'Synced ' + (s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : Math.round(s / 3600) + ' h ago');
+}
+async function onAuth(session, ev) {
+  const was = ME && ME.id;
+  ME = session && session.user ? { id: session.user.id, email: session.user.email } : null;
+  if (/[?&]code=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
+  if (!ME) { PROF = null; if (was) route(true); return; }
+  if (was === ME.id && ev !== 'SIGNED_IN') return;
+  try { const { data } = await SB.from('profiles').select('*').eq('id', ME.id).maybeSingle(); PROF = data || null; } catch (e) { PROF = null; }
+  if (!was) { if (!getBase()) flash('Signed in. Bringing your lists together'); await syncNow(false); }
+  if (last === 'you' || last === 'setup') route(true);
+}
+async function sendLink(email) {
+  const m = $('#acmsg'); const say = t => { if (m) m.textContent = t; };
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return say('That doesn\'t look like an email address.');
+  say('Sending');
+  try {
+    await sbLoad();
+    const { error } = await SB.auth.signInWithOtp({ email, options: { emailRedirectTo: new URL('./', location.href).href } });
+    if (error) throw error;
+    say('Check your email and tap the link on this phone. You can close this page meanwhile.');
+  } catch (e) { say(/rate/i.test(e.message || '') ? 'Too many sign-in emails just now. Try again in a little while.' : (e.message || 'Couldn\'t send the email.')); }
+}
+async function googleIn() {
+  try { await sbLoad(); const { error } = await SB.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: new URL('./', location.href).href } }); if (error) throw error; }
+  catch (e) { const m = $('#acmsg'); if (m) m.textContent = e.message || 'Google sign-in isn\'t available yet.'; }
+}
+async function googleReady() {
+  if (GOOGLE !== null) return GOOGLE;
+  try { const r = await fetch(SB_URL + '/auth/v1/settings', { headers: { apikey: SB_KEY } }); GOOGLE = !!((await r.json()).external || {}).google; } catch (e) { GOOGLE = false; }
+  return GOOGLE;
+}
+async function saveUsername(u, dn) {
+  const m = $('#unmsg'); const say = t => { if (m) m.textContent = t; };
+  u = (u || '').trim().toLowerCase();
+  if (!/^[a-z0-9_]{3,20}$/.test(u)) return say('3 to 20 characters: lowercase letters, numbers and underscores.');
+  say('Saving');
+  const row = { id: ME.id, username: u, display_name: (dn || '').trim().slice(0, 40) || null };
+  const { data, error } = PROF ? await SB.from('profiles').update(row).eq('id', ME.id).select().maybeSingle() : await SB.from('profiles').insert(row).select().maybeSingle();
+  if (error) return say(error.code === '23505' ? 'That username is taken. Try another.' : /42501|permission/.test(error.code + error.message) ? 'The database isn\'t letting the app in yet. Run the grant lines in Supabase.' : error.message);
+  PROF = data; refreshYou();
+}
+async function setVisibility(v) {
+  if (!PROF) return;
+  const { data, error } = await SB.from('profiles').update({ visibility: v }).eq('id', ME.id).select().maybeSingle();
+  if (error) { flash('Couldn\'t change that just now'); return; }
+  PROF = data; refreshYou();
+}
+async function signOut() {
+  await syncNow(true);
+  try { await SB.auth.signOut(); } catch (e) {}
+  ME = null; PROF = null; setBase(null); SYNC = { busy: false, at: 0, err: '', again: false };
+  flash('Signed out. Everything stays on this phone too'); refreshYou();
+}
+const signInForm = () => `<form class="acf" data-acform><div class="search"><label for="acem">${I.search.replace('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>', '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>')}<input id="acem" type="email" inputmode="email" autocomplete="email" placeholder="Your email address"></label></div><button class="b pri" type="submit">Email me a sign-in link</button></form><div id="acg"></div><p class="meta" id="acmsg"></p>`;
+function accountPage() {
+  if (!ME) {
+    view.innerHTML = yhead('Account', 'Keep your lists in sync on every device') + `<div class="pad"><div class="pcard acard"><p class="pline">Sign in and everything you've saved here, your lists, top 10, queue and taste, follows you to any phone or computer. Your account starts private.</p>${signInForm()}</div></div>`;
+    googleReady().then(g => { const el = $('#acg'); if (el && g) el.innerHTML = `<button class="b gbtn" data-google>Continue with Google</button>`; });
+    return;
+  }
+  const vis = PROF ? PROF.visibility : 'private';
+  view.innerHTML = yhead('Account', esc(ME.email || '')) + `<div class="pad">
+    <div class="pcard acard">${PROF && PROF.username ? `<span class="eyb">Signed in</span><p class="pline uname">@${esc(PROF.username)}</p>${PROF.display_name ? `<p class="meta">${esc(PROF.display_name)}</p>` : ''}` : `<span class="eyb">One last thing</span><p class="pline">Choose a username. It's how friends will find you once sharing arrives.</p>`}
+      <form class="acf" data-unform><div class="search"><label for="unq">@<input id="unq" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="username" value="${esc(PROF && PROF.username || '')}"></label></div><div class="search"><label for="dnq"><input id="dnq" autocomplete="name" placeholder="Display name (optional)" value="${esc(PROF && PROF.display_name || '')}"></label></div><button class="b${PROF ? '' : ' pri'}" type="submit">${PROF ? 'Save changes' : 'Save username'}</button></form><p class="meta" id="unmsg"></p></div>
+  </div>` +
+    ysec('Sync', '', `<p class="meta" id="syncst">${esc(syncLabel())}</p><div class="btns" style="margin-top:10px"><button class="b" data-syncnow>Sync now</button></div>`) +
+    ysec('Privacy', vis === 'public' ? 'Anyone can find your profile' : 'Only you can see your profile', `<div class="seg">${[['private', 'Private'], ['public', 'Public']].map(([v, l]) => `<button data-vis="${v}" aria-pressed="${vis === v}" ${PROF ? '' : 'disabled'}>${l}</button>`).join('')}</div><p class="meta" style="margin-top:10px">Sharing chosen lists on their own arrives with playlists.</p>`) +
+    ysec('', '', `<div class="btns"><button class="b" data-signout>Sign out</button></div>`) + '<div style="height:30px"></div>';
+}
+
 /* ---------- You: lists, taste, streaming, people, layout, look, data ---------- */
 const REGIONS = [['GB', 'United Kingdom'], ['IE', 'Ireland'], ['US', 'United States'], ['CA', 'Canada'], ['AU', 'Australia'], ['NZ', 'New Zealand'], ['FR', 'France'], ['DE', 'Germany'], ['ES', 'Spain'], ['IT', 'Italy'], ['NL', 'Netherlands'], ['JP', 'Japan'], ['KR', 'South Korea'], ['IN', 'India']];
 const regionSel = id => `<select id="${id}" aria-label="Region">${REGIONS.map(r => `<option value="${r[0]}"${S.region === r[0] ? ' selected' : ''}>${r[1]}</option>`).join('')}</select>`;
@@ -1432,8 +1588,9 @@ function profileLine() {
   const tv = items.filter(it => it.k === 't').length / items.length;
   return `You go for ${tv > .6 ? 'series' : tv < .25 ? 'films' : 'films and series'} in ${andList(top)}${td.length ? `, mostly from the ${andList(td)}` : ''}.`;
 }
-const YPAGES = [['taste', 'Taste', I.heart], ['stream', 'Where you watch', I.play], ['people', 'People', I.star], ['display', 'Display and data', I.edit], ['data', 'Move or reset', I.down]];
+const YPAGES = [['account', 'Account and sync', '<svg class="i" viewBox="0 0 24 24"><path d="M7 18a5 5 0 0 1-.6-9.96A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 8.98z"/><path d="M12 11v6M9.5 13.5L12 11l2.5 2.5"/></svg>'], ['taste', 'Taste', I.heart], ['stream', 'Where you watch', I.play], ['people', 'People', I.star], ['display', 'Display and data', I.edit], ['data', 'Move or reset', I.down]];
 function ySummary(id) {
+  if (id === 'account') return ME ? (PROF && PROF.username ? '@' + PROF.username : 'Choose a username') + ' · ' + syncLabel() : 'Sign in to sync across devices';
   if (id === 'lists') return `${S.watch.length} to watch · ${S.seen.length} seen · ${S.nope.length} hidden`;
   if (id === 'taste') { const l = Object.keys(S.gpref).filter(g => S.gpref[g] > 0).map(g => GNAME[g]).filter(Boolean); const m = S.moods.map(x => (MOODS.find(y => y[0] === x) || [0, x])[1]); return [...l, ...m].slice(0, 4).join(' · ') || 'Genres, moods, eras'; }
   if (id === 'stream') { if (!hasSvc()) return 'Anything · ' + (REGIONS.find(r => r[0] === S.region) || [0, S.region])[1]; const p = PROV[S.region] || []; return S.svc.map(id => (p.find(x => x.id === id) || {}).n).filter(Boolean).join(' · ') || S.svc.length + ' services'; }
@@ -1466,6 +1623,7 @@ function you(sub) {
     return;
   }
   if (p === 'lists') { YSUB = ''; return you(''); }
+  if (p === 'account') return accountPage();
   if (p === 'oldlists') {
     const tab = S.lib || 'watch', all = (S[tab] || []).slice().reverse().map(k => S.items[k]).filter(it => it && kindOk(it)), n = YSHOW || 40;
     view.innerHTML = ypage('Your lists', 'Swipe a title left, or tap the button, to take it off a list.', `
@@ -2227,6 +2385,10 @@ document.addEventListener('click', e => {
     return refreshYou();
   }
   if (ds.fsheet !== undefined) return filterSheet();
+  if (ds.google !== undefined) return googleIn();
+  if (ds.syncnow !== undefined) return syncNow(false);
+  if (ds.vis) return setVisibility(ds.vis);
+  if (ds.signout !== undefined) return signOut();
   if (ds.untune !== undefined) { S.tune = ds.untune === 'all' ? [] : (S.tune || []).filter((c, i) => i !== +ds.untune); save(); DK = null; return afterTune(sheet.hidden ? '' : 'picks'); }
   if (ds.wheel !== undefined) return wheelSheet();
   if (ds.focus) { const f = $('#' + ds.focus); if (f) f.focus(); return; }
@@ -2285,11 +2447,15 @@ document.addEventListener('click', e => {
   if (ds.exp !== undefined) { const ta = $('#exp'), m = $('#expmsg'); const fb = () => { ta.focus(); ta.select(); if (m) m.textContent = 'Selected. Copy it with your device\'s copy option.'; }; if (navigator.clipboard) navigator.clipboard.writeText(ta.value).then(() => { if (m) m.textContent = 'Copied. Now paste it into Library on your other device.'; }, fb); else fb(); return; }
   if (ds.tok !== undefined) { S.token = ''; memo.clear(); save(); return route(true); }
   if (ds.wipe !== undefined) {
-    if (t.dataset.armed) { const tok = S.token, reg = S.region; S = { token: tok, region: reg, seen: [], loved: [], watch: [], nope: [], fav: [], items: {}, hide: true, kind: '', lib: 'watch', start: S.start, deckHint: S.deckHint, moods: [], gpref: {}, eras: [], len: '', subs: true, svc: ['any'], svcMode: 'prefer', home: null, theme: S.theme, acc: S.acc, auto: null, autoSeen: [], nopeWhy: {}, queue: [], fav10: [], lay: {}, sig: {}, kpref: {}, tune: [], lowres: S.lowres, onboarded: false }; DK = null; OB = null; save(); syncTop(); return route(true); }
+    if (t.dataset.armed) { if (ME && SB) { SB.auth.signOut().catch(() => {}); ME = null; PROF = null; setBase(null); } const tok = S.token, reg = S.region; S = { token: tok, region: reg, seen: [], loved: [], watch: [], nope: [], fav: [], items: {}, hide: true, kind: '', lib: 'watch', start: S.start, deckHint: S.deckHint, moods: [], gpref: {}, eras: [], len: '', subs: true, svc: ['any'], svcMode: 'prefer', home: null, theme: S.theme, acc: S.acc, auto: null, autoSeen: [], nopeWhy: {}, queue: [], fav10: [], lay: {}, sig: {}, kpref: {}, tune: [], lowres: S.lowres, onboarded: false }; DK = null; OB = null; save(); syncTop(); return route(true); }
     t.dataset.armed = '1'; t.textContent = 'Tap again to clear everything'; return;
   }
 });
 sheet.addEventListener('click', e => { if (e.target === sheet) closeD(); });
+document.addEventListener('submit', e => {
+  if (e.target.closest('[data-acform]')) { e.preventDefault(); return sendLink(($('#acem') || {}).value || ''); }
+  if (e.target.closest('[data-unform]')) { e.preventDefault(); return saveUsername(($('#unq') || {}).value, ($('#dnq') || {}).value); }
+});
 document.addEventListener('submit', e => { const f = e.target.closest('[data-tuneform]'); if (!f) return; e.preventDefault(); const i = f.querySelector('input'), v = i.value.trim(); if (!v) return; i.blur(); i.value = ''; addTune(v, sheet.hidden ? '' : 'picks'); });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !sheet.hidden) return closeD();
@@ -2316,6 +2482,8 @@ if (/debug/.test(location.search)) {
   ['touchend', 'touchcancel', 'pointercancel', 'contextmenu', 'dragstart', 'selectstart', 'click'].forEach(n => addEventListener(n, () => put(n + ' ' + ms() + (pd ? ' pd:' + (pd.carry ? 'carry' : pd.live ? 'live' : 'wait') : '')), { capture: true, passive: true }));
   put('ready');
 }
+if (sbStored() || /[?&]code=/.test(location.search)) sbLoad().catch(() => {});
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (ME) syncNow(true); else if (SB && sbStored()) SB.auth.getSession().then(r => { if (r.data && r.data.session) onAuth(r.data.session, 'SIGNED_IN'); }); });
 if (S.token) { ready = loadGenres(); ready.then(() => setTimeout(learnTaste, 3500)).catch(() => {}); }
 if (S.token && !location.hash && S.start !== 'home') history.replaceState(null, '', '#picks');
 route(true);
