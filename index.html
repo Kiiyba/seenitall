@@ -479,6 +479,35 @@ body.pdz .view .cd,body.pdz .view .cd img{user-select:none;-webkit-user-select:n
 .gbtn{width:100%;justify-content:center;margin-top:10px}
 .uname{font:800 30px/1.1 'Big Shoulders Display',Impact,sans-serif;margin:2px 0 4px}
 .setup .acf{display:grid;gap:10px;margin-top:12px}
+/* Playlists */
+.plc .lfan{transition:transform .45s cubic-bezier(.22,.9,.24,1),outline-width .3s ease;outline:0 solid var(--acc);outline-offset:3px}
+.plc.plover .lfan{outline-width:3px;transform:scale(1.05)}
+.plnew .lfan i svg{color:var(--acc)}
+.plhead{text-align:center}
+.plhead .yback{float:left}
+.plcov{clear:both;display:flex;justify-content:center;padding-top:8px}
+.lfan.big{width:min(220px,56vw);margin:0}
+.plt{display:block;width:100%;margin:14px 0 4px;border:0;background:none;text-align:center;color:var(--ink);font:800 clamp(32px,8vw,46px)/1.05 'Big Shoulders Display',Impact,sans-serif;outline:none;border-radius:10px}
+.plt:focus,.pld:focus{background:var(--card)}
+.pld{display:block;width:100%;resize:none;border:0;background:none;text-align:center;color:var(--mute);font:15px/1.45 Inter,sans-serif;outline:none;border-radius:10px;padding:4px 8px;overflow:hidden}
+.plt2{margin:14px 0 4px}.pld2{color:var(--mute);margin:0 0 6px}
+.plbtns{justify-content:center;margin:16px 0 8px}
+.pll{display:grid;gap:8px;margin-top:10px;position:relative}
+.plr{position:relative;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 4px;border-radius:16px;background:var(--card);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;box-shadow:0 6px 16px -12px rgba(0,0,0,.4)}
+.plr.drag{z-index:5;box-shadow:0 22px 40px -12px rgba(0,0,0,.5)}
+.pln{width:26px;flex:none;text-align:center;font:800 20px/1 'Big Shoulders Display',Impact,sans-serif;color:var(--mute)}
+.plm{flex:1;display:flex;align-items:center;gap:12px;text-align:left;min-height:60px;min-width:0}
+.plx{width:36px;height:36px;flex:none;border-radius:50%;display:grid;place-items:center;color:var(--mute)}
+.plx svg{width:16px;height:16px}
+.pladd{margin-top:18px}
+.plsl{display:grid;gap:8px;margin:14px 0}
+.plsr{position:relative;display:flex;align-items:center;gap:12px;text-align:left;padding:8px;border-radius:14px;background:var(--card)}
+.plsr .tbd{position:static;margin-left:auto;flex:none}
+.plsr[aria-pressed=false] .tbd{background:var(--bg);color:var(--ink)}
+.plnf{display:grid;gap:10px}
+.plvis{margin-top:16px}
+.pldelw{text-align:center;margin-top:26px}
+.pldelw .lnk{color:var(--mute);font-weight:500}
 /* first-run setup */
 body.onb .top,body.onb .tabs{display:none}
 body.onb{padding-bottom:0}
@@ -589,7 +618,7 @@ body.decking .top,body.decking .tabs,body.decking .view{display:none}
   <a href="#you" data-tab="you"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>You</a>
 </nav>
 <div class="sheet" id="sheet" hidden><div class="panel" id="panel" role="dialog" aria-modal="true" aria-label="Details" tabindex="-1"></div></div>
-<script src="data.js?v=28"></script>
-<script src="app.js?v=28"></script>
+<script src="data.js?v=29"></script>
+<script src="app.js?v=29"></script>
 </body>
 </html>

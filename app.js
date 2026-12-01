@@ -2,7 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
-const VER = 28;
+const VER = 29;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -21,7 +21,7 @@ const yearAgo = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
 /* ---------- saved state ---------- */
 const KEY = 'seenitall.v1', MKEY = 'seenitall.map';
 let S = null; try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-S = Object.assign({ token: '', region: 'GB', seen: [], loved: [], watch: [], nope: [], fav: [], items: {}, hide: true, kind: '', lib: 'watch', start: 'picks', deckHint: false, moods: [], gpref: {}, eras: [], len: '', subs: true, svc: ['any'], svcMode: 'prefer', home: null, theme: 'auto', acc: '#e5383b', auto: null, autoSeen: [], nopeWhy: {}, queue: [], fav10: [], lay: {}, sig: {}, kpref: {}, tune: [], lowres: !!(navigator.connection && navigator.connection.saveData) }, S && typeof S === 'object' ? S : {});
+S = Object.assign({ token: '', region: 'GB', seen: [], loved: [], watch: [], nope: [], fav: [], items: {}, hide: true, kind: '', lib: 'watch', start: 'picks', deckHint: false, moods: [], gpref: {}, eras: [], len: '', subs: true, svc: ['any'], svcMode: 'prefer', home: null, theme: 'auto', acc: '#e5383b', auto: null, autoSeen: [], nopeWhy: {}, queue: [], fav10: [], lay: {}, sig: {}, kpref: {}, tune: [], pl: [], plSaved: [], lowres: !!(navigator.connection && navigator.connection.saveData) }, S && typeof S === 'object' ? S : {});
 let MAP = {}; try { MAP = JSON.parse(localStorage.getItem(MKEY)) || {}; } catch (e) {}
 let ver = 0;
 let onSaved = null;
@@ -714,7 +714,7 @@ function closeD() { trailersDone(); sheet.hidden = true; document.body.classList
 function goBack() { const h = hist.pop(); if (!h) return; if (h.f) openD(h.f, false); else openP(h.p.id, h.p.n, false); }
 const sbar = () => `<div class="sbar">${hist.length ? `<button class="x" data-back aria-label="Back">${I.back}</button>` : '<span></span>'}<button class="x" data-close aria-label="Close">${I.x}</button></div>`;
 const hidBar = key => S.nope.includes(key) ? `<div class="hidbar"><span>You marked this Not interested, so it's hidden everywhere.</span><button class="b pri" data-unhide="${esc(key)}">Bring it back</button></div>` : '';
-const actBtns = it => [['seen', 'Seen', I.check], ['loved', 'Loved', I.heart], ['watch', 'Watchlist', I.plus], ['nope', S.nope.includes(it.key) ? 'Hidden · tap to undo' : 'Not interested', I.x]].map(([k, l, ic]) => `<button class="b" data-act="${k}" data-id="${esc(it.key)}" aria-pressed="${S[k].includes(it.key)}">${ic}${l}</button>`).join('');
+const actBtns = it => [['seen', 'Seen', I.check], ['loved', 'Loved', I.heart], ['watch', 'Watchlist', I.plus], ['nope', S.nope.includes(it.key) ? 'Hidden · tap to undo' : 'Not interested', I.x]].map(([k, l, ic]) => `<button class="b" data-act="${k}" data-id="${esc(it.key)}" aria-pressed="${S[k].includes(it.key)}">${ic}${l}</button>`).join('') + `<button class="b" data-plsheet="${esc(it.key)}">${PLI}Playlist</button>`;
 
 async function openD(key, push = true) {
   if (key.startsWith('c:')) {
@@ -1219,11 +1219,11 @@ function wlTop() {
 }
 function watchPage() {
   const all = listItems('w');
-  if (!all.length) { view.innerHTML = `<div class="pad"><h1 class="ttl">Watchlist</h1><div class="lempty">${I.bookmark}<b>Nothing saved yet</b><span>Swipe right in Picks, or tap Watchlist on any title, and it lands here.</span><a class="b pri" href="#picks">Open Picks</a></div></div>`; return; }
+  if (!all.length) { view.innerHTML = `<div class="pad"><h1 class="ttl">Watchlist</h1><div class="lempty">${I.bookmark}<b>Nothing saved yet</b><span>Swipe right in Picks, or tap Watchlist on any title, and it lands here.</span><a class="b pri" href="#picks">Open Picks</a></div></div>` + plRowHTML(); return; }
   let h = `<div class="pad lhead"><h1 class="ttl">Watchlist</h1></div>` + zoneHTML('queue');
   const top = wlTop();
   if (top.length >= 2) h += `<section class="sh" id="wtop" data-lazy>${head('', 'Top 10 to watch', 'Picked from your watchlist, refreshed daily', '')}<div class="row rk10" tabindex="0">${top.map((it, i) => plain(card(it)).replace('<button class="cd"', `<button class="cd" data-rank="${i + 1}"`)).join('')}</div></section>`;
-  h += statsHTML('w', all) + layRows(listA('w')) + ADDROW;
+  h += plRowHTML() + statsHTML('w', all) + layRows(listA('w')) + ADDROW;
   view.innerHTML = h; arm(view); homeDrag(); posterDrag(); fitText(view); statsFill(all);
 }
 function listPage(sub) {
@@ -1277,6 +1277,11 @@ function posterDrag() {
     }));
   }
   function hover() {
+    let plc = null;
+    view.querySelectorAll('[data-pldrop]').forEach(c => { if (!c.dataset.pldrop) return; const r = c.getBoundingClientRect(); if (pd.x > r.left && pd.x < r.right && pd.y > r.top && pd.y < r.bottom) plc = c; });
+    view.querySelectorAll('.plover').forEach(c => { if (c !== plc) c.classList.remove('plover'); });
+    if (plc) { plc.classList.add('plover'); pd.pl = plc.dataset.pldrop; if (pd.zn) { pd.zn = null; pd.i = -1; setGap(null); } return; }
+    pd.pl = null;
     let zn = null;
     view.querySelectorAll('[data-zone]').forEach(z => { const r = z.getBoundingClientRect(); if (pd.y > r.top - 36 && pd.y < r.bottom + 36) zn = z; });
     if (!zn) { if (pd.zn) { pd.zn = null; pd.i = -1; setGap(null); } return; }
@@ -1342,6 +1347,19 @@ function posterDrag() {
   function drop() {
     const d = pd; pd = null; if (d.lab) { d.lab.classList.remove('on'); setTimeout(() => d.lab.remove(), 400); }
     pdClick = Date.now();
+    if (d.pl) {
+      const card = view.querySelector(`[data-pldrop="${CSS.escape(d.pl)}"]`), it = ITEMS[d.key] || S.items[d.key];
+      const p = d.pl === 'new' ? plCreate('New playlist') : plOwn(d.pl), ok = p && it && plAdd(p, it);
+      view.querySelectorAll('.sh.armed').forEach(x => x.classList.remove('armed')); document.documentElement.classList.remove('dragging');
+      d.c.classList.remove('lifting'); if (d.from) { d.c.style.display = ''; rerenderZone(d.from); }
+      const r = card ? card.querySelector('.lfan').getBoundingClientRect() : null;
+      d.g.style.transition = `transform .45s ${ease}, opacity .4s ease`;
+      if (r) d.g.style.transform = `translate(${r.left + r.width / 2 - d.w * .15}px,${r.top + r.height / 2 - d.h * .15}px) scale(.3)`;
+      d.g.style.opacity = '0'; setTimeout(() => d.g.remove(), 460);
+      if (p) flash(ok ? `Added to ${p.t}` : `Already in ${p.t}`);
+      setTimeout(() => { const row = $('#plrow'); if (row) { const sl = row.querySelector('.row').scrollLeft, t = document.createElement('div'); t.innerHTML = plRowHTML(); row.replaceWith(t.firstElementChild); const nr = $('#plrow'); nr.querySelector('.row').scrollLeft = sl; } }, 420);
+      return;
+    }
     view.querySelectorAll('.sh.armed').forEach(s => s.classList.remove('armed'));
     document.documentElement.classList.remove('dragging');
     const g = d.g; g.style.transition = `transform .45s ${ease}, opacity .35s ease`;
@@ -1408,6 +1426,136 @@ async function computeAuto() {
   } finally { autoBusy = false; }
 }
 
+/* ---------- Playlists ----------
+   Your own ordered lists ("Star Wars in the right order"). They live with the rest of your lists and sync with
+   your account. A playlist you share is also published to the shared playlists table, so a link or search can
+   find it; private ones never leave your account. */
+const PLI = '<svg class="i" viewBox="0 0 24 24"><path d="M4 6h12M4 11h12M4 16h7"/><path d="M17 14v6l4-3z"/></svg>';
+const newId = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
+const plSnap = it => ({ key: it.key, id: it.id, k: it.k, t: it.t, y: it.y, p: it.p, b: it.b || null, g: it.g || [], r: it.r || 0, vc: it.vc || 0 });
+const plOwn = id => (S.pl || []).find(p => p.id === id);
+const plSavedOf = id => (S.plSaved || []).find(p => p.id === id);
+function plCreate(title, items) { const p = { id: newId(), t: (title || 'New playlist').slice(0, 80), d: '', it: (items || []).map(plSnap), vis: 'private', u: Date.now() }; S.pl = [p, ...(S.pl || [])]; save(); return p; }
+function plTouch(p) { p.u = Date.now(); save(); pubSoon(p.id); }
+function plAdd(p, it) { if (!it || p.it.some(x => x.key === it.key)) return false; if (p.it.length >= 300) { flash('A playlist can hold 300 titles'); return false; } p.it.push(plSnap(it)); plTouch(p); return true; }
+function plRemove(p, key) { p.it = p.it.filter(x => x.key !== key); plTouch(p); }
+function plDelete(p) { S.pl = S.pl.filter(x => x !== p); save(); if (p.vis !== 'private') unpublish(p.id); }
+function plCover(it, n = 3) { const ks = it.filter(x => x.p).slice(0, n), pos = ['c', 'r', 'l']; return ks.map((x, i) => `<img class="f${pos[i]}" src="${IMG}${Q().thumb}${esc(x.p)}" alt="" loading="lazy" draggable="false">`).reverse().join(''); }
+const plVisName = v => ({ private: 'Private', link: 'Anyone with the link', public: 'Public' })[v] || 'Private';
+/* publishing shared playlists */
+const pubT = {};
+function pubSoon(id) { clearTimeout(pubT[id]); pubT[id] = setTimeout(() => { const p = plOwn(id); if (p) publish(p); }, 1500); }
+async function publish(p) {
+  if (!ME || !SB) return;
+  if (p.vis === 'private') return unpublish(p.id);
+  const h = JSON.stringify([p.t, p.d, p.vis, p.it.map(x => x.key), PROF && PROF.username]);
+  if (MAP['pub:' + p.id] === h) return;
+  const { error } = await SB.from('playlists').upsert({ id: p.id, owner: ME.id, owner_name: PROF && PROF.username || null, title: p.t, description: p.d || null, items: p.it, visibility: p.vis, updated_at: new Date().toISOString() });
+  if (error) { flash(/42501|permission|relation|does not exist/i.test(error.code + error.message) ? 'Sharing isn\'t set up in the database yet' : 'Couldn\'t share that just now'); return; }
+  MAP['pub:' + p.id] = h; saveMap();
+}
+async function unpublish(id) { delete MAP['pub:' + id]; saveMap(); if (!ME || !SB) return; try { await SB.from('playlists').delete().eq('id', id); } catch (e) {} }
+const publishAll = () => (S.pl || []).forEach(p => { if (p.vis !== 'private') publish(p); });
+async function fetchShared(id) {
+  await sbLoad();
+  const { data, error } = await SB.rpc('get_playlist', { pid: id });
+  if (error) throw error;
+  const r = Array.isArray(data) ? data[0] : data; if (!r) return null;
+  return { id: r.id, t: r.title, d: r.description || '', it: r.items || [], vis: r.visibility, n: r.owner_name || '', owner: r.owner, u: Date.parse(r.updated_at) || 0 };
+}
+/* Watchlist row: your playlists and the ones you've saved; posters can be dropped onto a card */
+function plRowHTML() {
+  const own = S.pl || [], sv = S.plSaved || [];
+  const card = (p, saved) => `<a class="ltile plc" href="#pl/${p.id}" data-pldrop="${saved ? '' : p.id}"><span class="lfan">${plCover(p.it) || `<i>${PLI}</i>`}</span><b>${esc(p.t)}</b><small>${p.it.length} title${p.it.length === 1 ? '' : 's'}${saved ? ' · Saved' : p.vis !== 'private' ? ' · Shared' : ''}</small></a>`;
+  return `<section class="sh" id="plrow">${head('', 'Your playlists', 'Your own watch orders, to keep or share', '')}<div class="row ltiles" tabindex="0"><button class="ltile plc plnew" data-plnew data-pldrop="new"><span class="lfan"><i>${I.plus}</i></span><b>New playlist</b><small>Or drop a poster here</small></button>${own.map(p => card(p)).join('')}${sv.map(p => card(p, true)).join('')}</div></section>`;
+}
+/* the playlist page */
+let PLV = null; /* the playlist being viewed: { p, own, saved } */
+async function plPage(id) {
+  let p = plOwn(id), own = !!p, saved = plSavedOf(id);
+  if (!p) {
+    view.innerHTML = `<div class="pad ypage"><a class="yback" href="#watch">${I.l}Watchlist</a><div class="sk wide"></div></div>`;
+    try { p = await fetchShared(id); } catch (e) { p = null; }
+    if (lastKey !== 'pl/' + id) return;
+    if (!p && saved) p = saved;
+    if (!p) { view.innerHTML = `<div class="pad ypage"><a class="yback" href="#watch">${I.l}Watchlist</a><div class="lempty">${PLI}<b>This playlist isn't available</b><span>It may have been made private or deleted.</span></div></div>`; return; }
+    if (saved) { Object.assign(saved, { t: p.t, it: p.it, n: p.n, u: p.u }); save(); }
+    if (ME && p.owner === ME.id) { own = true; }
+  }
+  PLV = { p, own, saved: !!saved };
+  p.it.forEach(x => { if (!ITEMS[x.key]) ITEMS[x.key] = Object.assign({}, x); });
+  const items = p.it.filter(x => kindOk(x)), meta = plMeta(p, own);
+  view.innerHTML = `<div class="pad ypage plhead"><a class="yback" href="#watch">${I.l}Watchlist</a>
+    <div class="plcov"><span class="lfan big" id="plcov">${plCover(p.it) || `<i>${PLI}</i>`}</span></div>
+    ${own ? `<input class="plt" id="plt" value="${esc(p.t)}" maxlength="80" aria-label="Playlist name"><textarea class="pld" id="pld" rows="1" maxlength="500" placeholder="Add a description">${esc(p.d || '')}</textarea>` : `<h1 class="ttl plt2">${esc(p.t)}</h1>${p.d ? `<p class="pld2">${esc(p.d)}</p>` : ''}`}
+    <p class="meta" id="plmeta">${esc(meta)}</p>
+    <div class="btns plbtns">${p.it.length ? `<button class="b pri" data-plqueue>${I.play}Add all to my queue</button>` : ''}${own ? `<button class="b" data-plshare>Share</button>` : `<button class="b" data-plsave aria-pressed="${!!saved}">${saved ? I.check + 'Saved' : I.plus + 'Save'}</button><button class="b" data-plcopy>Make a copy</button>`}</div></div>
+    <div class="pad"><div class="pll" id="pll">${items.map((x, i) => plRow(x, i, own)).join('') || `<div class="lempty"><span>${own ? 'Search below to add films and series, or drop posters onto this playlist on your Watchlist.' : 'Nothing in here yet.'}</span></div>`}</div>
+    ${own ? `<div class="search pladd"><label for="pla">${I.search}<input id="pla" type="search" placeholder="Add a film or series" autocomplete="off"></label></div><div id="pal"></div><div class="pldelw"><button class="lnk" data-pldel>Delete this playlist</button></div>` : ''}</div><div style="height:30px"></div>`;
+  if (own) {
+    const t = $('#plt'), d = $('#pld');
+    const grow = () => { d.style.height = 'auto'; d.style.height = d.scrollHeight + 'px'; }; grow();
+    t.addEventListener('change', () => { p.t = t.value.trim().slice(0, 80) || 'New playlist'; t.value = p.t; plTouch(p); });
+    d.addEventListener('input', grow); d.addEventListener('change', () => { p.d = d.value.trim().slice(0, 500); plTouch(p); });
+    const a = $('#pla'); a.addEventListener('input', debounce(() => plSearch(a.value), 300));
+    rowSort($('#pll'), keys => { const by = {}; p.it.forEach(x => { by[x.key] = x; }); const hidden = p.it.filter(x => !keys.includes(x.key)); p.it = [...keys.map(k => by[k]).filter(Boolean), ...hidden]; plTouch(p); renumber(); });
+  }
+}
+const plRow = (x, i, own) => `<div class="plr" data-plkey="${esc(x.key)}"><span class="pln">${i + 1}</span><button class="plm" data-open="${esc(x.key)}"><span class="lthumb">${x.p ? `<img src="${IMG}${Q().thumb}${esc(x.p)}" alt="" loading="lazy" draggable="false">` : ''}</span><span class="ltx"><b>${esc(x.t)}</b><small>${esc(x.y || '')}${x.k === 't' ? ' · TV' : ''}${S.seen.includes(x.key) ? ' · Seen' : ''}</small></span></button>${own ? `<button class="plx" data-plrm="${esc(x.key)}" aria-label="Remove ${esc(x.t)}">${I.x}</button>` : ''}</div>`;
+function plMeta(p, own) { const seenN = p.it.filter(x => S.seen.includes(x.key)).length; return [p.n ? '@' + p.n : own ? 'Yours' : '', `${p.it.length} title${p.it.length === 1 ? '' : 's'}`, seenN ? `${seenN} seen` : '', own ? plVisName(p.vis) : ''].filter(Boolean).join(' · '); }
+function plHeadSync() { if (!PLV) return; const m = $('#plmeta'), c = $('#plcov'); if (m) m.textContent = plMeta(PLV.p, PLV.own); if (c) c.innerHTML = plCover(PLV.p.it) || `<i>${PLI}</i>`; }
+function renumber() { plHeadSync(); view.querySelectorAll('#pll .plr .pln').forEach((n, i) => { n.textContent = i + 1; }); }
+let plq = 0;
+async function plSearch(v) {
+  const el = $('#pal'); if (!el || !PLV) return; const my = ++plq, q = v.trim();
+  if (!q) { el.innerHTML = ''; return; }
+  try {
+    const r = await api(S.kind === 'm' ? '/search/movie' : S.kind === 't' ? '/search/tv' : '/search/multi', { query: q }); if (my !== plq) return;
+    const list = r.results.map(x => mk(x, S.kind || null)).filter(Boolean).slice(0, 8);
+    el.innerHTML = list.map(it => { const inn = PLV.p.it.some(x => x.key === it.key); return `<div class="qr"><button class="tx" data-open="${esc(it.key)}" style="text-align:left"><b>${esc(it.t)}</b><span>${esc(it.y || '')}${it.k === 't' ? ' · TV' : ''}</span></button><button class="ib" data-pladd="${esc(it.key)}" aria-pressed="${inn}" aria-label="Add ${esc(it.t)}">${inn ? I.check : I.plus}</button></div>`; }).join('') || '<p class="meta" style="margin-top:10px">No matches.</p>';
+  } catch (e) { if (my === plq) el.innerHTML = errBox(e); }
+}
+/* hold a row, then drag it up or down; the rows around it slide out of the way */
+function rowSort(list, done) {
+  if (!list) return; let st = null; const ease = 'cubic-bezier(.22,.9,.24,1)';
+  const flipEl = (el, mutate) => { const a = el.getBoundingClientRect().top; mutate(); const d = a - el.getBoundingClientRect().top; if (Math.abs(d) > 1) { el.style.transition = 'none'; el.style.transform = `translateY(${d}px)`; requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = `transform .4s ${ease}`; el.style.transform = ''; })); } };
+  const start = (y, t) => { const r = t.closest('.plr'); if (!r || !list.contains(r) || t.closest('.plx') || st) return; st = { r, y0: y + scrollY, y: y, live: false, t: setTimeout(lift, 380) }; };
+  function lift() { if (!st) return; st.live = true; st.n0 = st.r.offsetTop; if (navigator.vibrate) navigator.vibrate(10); st.r.classList.add('drag'); document.documentElement.classList.add('dragging'); tick(); }
+  function place() {
+    const yP = st.y + scrollY, dy = yP - st.y0, rows = [...list.querySelectorAll('.plr')], i = rows.indexOf(st.r), h = st.r.offsetHeight, c = st.n0 + dy + h / 2;
+    const nx = rows[i + 1], pv = rows[i - 1];
+    if (nx && c > nx.offsetTop + nx.offsetHeight / 2) flipEl(nx, () => nx.after(st.r));
+    else if (pv && c < pv.offsetTop + pv.offsetHeight / 2) flipEl(pv, () => pv.before(st.r));
+    st.r.style.transition = 'none'; st.r.style.transform = `translateY(${st.n0 + dy - st.r.offsetTop}px) scale(1.02)`;
+  }
+  function tick() { if (!st || !st.live) return; const y = st.y, e = 100, b = innerHeight - 80; const d = y < e ? -(e - y) / e : y > b - e ? Math.min(1, (y - b + e) / e) : 0; if (d) { scrollBy(0, Math.sign(d) * d * d * 8); place(); } requestAnimationFrame(tick); }
+  const move = y => { if (!st) return false; if (!st.live) { if (Math.abs(y - st.y) > 8) { clearTimeout(st.t); st = null; } return false; } st.y = y; place(); return true; };
+  const end = () => { if (!st) return; clearTimeout(st.t); const s = st; st = null; if (!s.live) return; pdClick = Date.now(); s.r.style.transition = `transform .4s ${ease}`; s.r.style.transform = ''; s.r.classList.remove('drag'); document.documentElement.classList.remove('dragging'); done([...list.querySelectorAll('.plr')].map(r => r.dataset.plkey)); };
+  list.addEventListener('touchstart', e => { if (e.touches.length === 1) start(e.touches[0].clientY, e.target); }, { passive: true });
+  list.addEventListener('touchmove', e => { if (st && move(e.touches[0].clientY)) e.preventDefault(); }, { passive: false });
+  list.addEventListener('touchend', end); list.addEventListener('touchcancel', end);
+  list.addEventListener('mousedown', e => { if (e.button === 0) start(e.clientY, e.target); });
+  addEventListener('mousemove', e => { if (st && move(e.clientY)) e.preventDefault(); }); addEventListener('mouseup', end);
+  list.addEventListener('contextmenu', e => { if (st) e.preventDefault(); });
+}
+/* add a title to playlists from its details sheet */
+function plSheet(key) {
+  const it = ITEMS[key]; if (!it) return;
+  pushCur(); cur = null; curP = null; show();
+  const rows = (S.pl || []).map(p => { const on = p.it.some(x => x.key === key); return `<button class="plsr" data-pltog="${p.id}" data-key="${esc(key)}" aria-pressed="${on}"><span class="lthumb">${p.it[0] && p.it[0].p ? `<img src="${IMG}w92${esc(p.it[0].p)}" alt="">` : ''}</span><span class="ltx"><b>${esc(p.t)}</b><small>${p.it.length} title${p.it.length === 1 ? '' : 's'}</small></span><i class="tbd">${on ? I.check : I.plus}</i></button>`; }).join('');
+  panel.innerHTML = sbar() + `<h2 class="ph">Add to a playlist</h2><p class="meta">${esc(it.t)}</p><div class="plsl">${rows}</div><form class="acf plnf" data-plnewform data-key="${esc(key)}"><div class="search"><label for="plnn">${I.plus}<input id="plnn" maxlength="80" placeholder="New playlist name" autocomplete="off"></label></div><button class="b pri" type="submit">Create and add</button></form>`;
+}
+function plQueueAll(p) {
+  let n = 0;
+  p.it.forEach(x => { if (!kindOk(x) || S.seen.includes(x.key) || S.nope.includes(x.key)) return; if (!ITEMS[x.key]) ITEMS[x.key] = Object.assign({}, x); if (!S.watch.includes(x.key)) toggle('watch', x.key); if (!S.queue.includes(x.key)) { S.queue.push(x.key); n++; } });
+  save(); flash(n ? `Added ${n} to your queue, in order` : 'Everything here is already queued or seen');
+}
+function plShareSheet(p) {
+  cur = curP = null; hist = []; show();
+  const url = new URL('./', location.href).href + '#pl/' + p.id;
+  panel.innerHTML = sbar() + `<h2 class="ph">Share</h2><p class="meta">${esc(p.t)}</p>` + (ME ? `<div class="seg plvis">${[['private', 'Private'], ['link', 'With a link'], ['public', 'Public']].map(([v, l]) => `<button data-plvis="${v}" aria-pressed="${p.vis === v}">${l}</button>`).join('')}</div><p class="meta" id="plvm">${{ private: 'Only you can see it.', link: 'Anyone you send the link to can view and save it. It won\'t show up in search.', public: 'Anyone can find it in search, even if the rest of your profile is private.' }[p.vis]}</p>${p.vis !== 'private' ? `<div class="btns" style="margin-top:14px"><button class="b pri" data-plsend="${esc(url)}">Send the link</button></div>` : ''}` : `<p class="pline" style="margin:14px 0">Sign in to share playlists. Your account keeps them in sync too.</p><a class="b pri" href="#you/account" data-close>Sign in</a>`);
+}
+
 /* ---------- Account and sync (Supabase) ----------
    The app works fully signed out. Signing in keeps a private copy of your lists and settings in your account,
    so every device you sign in on stays the same. Sync is a three-way merge against the last synced copy:
@@ -1433,7 +1581,7 @@ const SYNC_LISTS = ['seen', 'loved', 'watch', 'nope', 'queue', 'fav10'];
 const SYNC_FIELDS = ['home', 'lay', 'gpref', 'kpref', 'moods', 'eras', 'len', 'subs', 'svc', 'svcMode', 'region', 'theme', 'acc', 'hide', 'kind', 'nopeWhy', 'tune', 'auto', 'autoSeen', 'onboarded', 'deckHint', 'token'];
 function syncPack(src) {
   const o = { v: 1 }; SYNC_LISTS.forEach(k => { o[k] = (src[k] || []).slice(); }); SYNC_FIELDS.forEach(k => { if (src[k] !== undefined) o[k] = src[k]; });
-  o.fav = (src.fav || []).slice(); o.items = Object.assign({}, src.items); o.sig = Object.assign({}, src.sig);
+  o.fav = (src.fav || []).slice(); o.items = Object.assign({}, src.items); o.sig = Object.assign({}, src.sig); o.pl = src.pl || []; o.plSaved = src.plSaved || [];
   return JSON.parse(JSON.stringify(o));
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -1453,6 +1601,8 @@ function syncMerge(base, loc, rem) {
   SYNC_FIELDS.forEach(k => { let v = first ? (rem[k] !== undefined ? rem[k] : loc[k]) : (!same(loc[k], base[k]) ? loc[k] : rem[k] !== undefined ? rem[k] : loc[k]); if (k === 'token') v = v || loc.token || rem.token || ''; if (v !== undefined) out[k] = v; });
   const fb = (base.fav || []).map(f => f.id), fl = (loc.fav || []).map(f => f.id), fr = (rem.fav || []).map(f => f.id), fids = mergeList(fb, fl, fr), fby = {};
   [...(rem.fav || []), ...(loc.fav || [])].forEach(f => { fby[f.id] = f; }); out.fav = fids.map(id => fby[id]).filter(Boolean);
+  const byId = (b, l, r) => { const ids = mergeList((b || []).map(x => x.id), (l || []).map(x => x.id), (r || []).map(x => x.id)), L = {}, R = {}; (l || []).forEach(x => { L[x.id] = x; }); (r || []).forEach(x => { R[x.id] = x; }); return ids.map(id => !L[id] ? R[id] : !R[id] ? L[id] : ((L[id].u || 0) >= (R[id].u || 0) ? L[id] : R[id])).filter(Boolean); };
+  out.pl = byId(base.pl, loc.pl, rem.pl); out.plSaved = byId(base.plSaved, loc.plSaved, rem.plSaved);
   out.items = Object.assign({}, rem.items, loc.items);
   const sg = Object.assign({}, rem.sig); Object.entries(loc.sig || {}).forEach(([k, v]) => { if (!sg[k] || v[1] >= sg[k][1]) sg[k] = v; }); out.sig = sg;
   /* tidy: loved implies seen; a watchlist title you've since seen leaves the watchlist; snapshots only for listed titles */
@@ -1473,11 +1623,11 @@ async function syncNow(quiet) {
     const loc = syncPack(S), rem = row && row.data && row.data.v ? row.data : null, base = getBase();
     const merged = rem ? syncMerge(base, loc, rem) : loc;
     const before = JSON.stringify(syncPack(S));
-    SYNC_LISTS.concat(SYNC_FIELDS, ['fav', 'items', 'sig']).forEach(k => { if (merged[k] !== undefined) S[k] = merged[k]; });
+    SYNC_LISTS.concat(SYNC_FIELDS, ['fav', 'items', 'sig', 'pl', 'plSaved']).forEach(k => { if (merged[k] !== undefined) S[k] = merged[k]; });
     Object.values(S.items).forEach(it => { if (it && it.key && !ITEMS[it.key]) ITEMS[it.key] = Object.assign({}, it); });
     saveQuiet(); ver++;
     if (!rem || !same(rem, merged)) { const { error: e2 } = await SB.from('user_data').upsert({ user_id: ME.id, data: merged, updated_at: new Date().toISOString() }); if (e2) throw e2; }
-    setBase(merged); SYNC.at = Date.now();
+    setBase(merged); SYNC.at = Date.now(); publishAll();
     if (JSON.stringify(syncPack(S)) !== before) { applyLook(); syncTop(); DK = null; S.top = null; if (!quiet || last !== 'picks') route(true); }
   } catch (e) { SYNC.err = /42501|permission/i.test((e && (e.code || e.message)) || '') ? 'The database isn\'t letting the app in yet. Run the grant lines in Supabase.' : (e && e.message) || 'Sync failed'; }
   finally { SYNC.busy = false; paintSync(); if (SYNC.again) { SYNC.again = false; syncNow(true); } }
@@ -2337,18 +2487,18 @@ async function route(force) {
   if (!S.token) { last = 'setup'; setTabs(''); return setup(); }
   let v = (location.hash || '#home').slice(1); if (v === 'library') v = 'you'; if (v === 'edithome') v = 'home'; if (v === 'browse' || v === 'foryou' || v === 'you/lists') { v = v === 'you/lists' ? 'list/seen' : 'discover'; history.replaceState(null, '', '#' + v); }
   const [base, sub0] = v.split('/'); const sub = sub0 ? decodeURIComponent(sub0) : sub0;
-  let r = ['home', 'discover', 'watch', 'list', 'you', 'picks', 'welcome', 'row'].includes(base) ? base : 'home';
+  let r = ['home', 'discover', 'watch', 'list', 'you', 'picks', 'welcome', 'row', 'pl'].includes(base) ? base : 'home';
   if (needsSetup() && r !== 'you') r = 'welcome';
   if (r !== 'welcome') document.body.classList.remove('onb');
-  const rk = r + '/' + (r === 'you' || r === 'row' || r === 'list' ? sub || '' : '');
+  const rk = r + '/' + (r === 'you' || r === 'row' || r === 'list' || r === 'pl' ? sub || '' : '');
   if (rk === lastKey && !force) return;
-  const y = rk === lastKey ? window.scrollY : 0; if (rk !== lastKey) YSHOW = 40; last = r; lastKey = rk; if (r === 'list') LSUB = sub || ''; setTabs(r === 'row' ? ((findDef(sub) || {}).back === '#watch' ? 'watch' : (findDef(sub) || {}).back ? 'you' : 'home') : r === 'list' ? 'you' : r);
+  const y = rk === lastKey ? window.scrollY : 0; if (rk !== lastKey) YSHOW = 40; last = r; lastKey = rk; if (r === 'list') LSUB = sub || ''; setTabs(r === 'row' ? ((findDef(sub) || {}).back === '#watch' ? 'watch' : (findDef(sub) || {}).back ? 'you' : 'home') : r === 'list' ? 'you' : r === 'pl' ? 'watch' : r);
   document.body.classList.toggle('pdz', r === 'watch' || r === 'list');
   if (r !== 'picks') { const dk = $('#deck'); if (dk) dk.remove(); document.body.classList.remove('decking'); }
   try { await ready; } catch (e) { if (e.auth) { S.token = ''; save(); return setup('TMDB rejected the saved token. Paste a new one.'); } view.innerHTML = `<div class="pad">${errBox(e)}</div>`; ready = loadGenres(); return; }
   LOAD.clear(); io.disconnect();
   if (pd) { if (pd.g) pd.g.remove(); if (pd.lab) pd.lab.remove(); pd = null; document.documentElement.classList.remove('dragging'); }
-  ({ home, discover, watch: watchPage, list: () => listPage(sub || ''), you: () => you(sub || ''), row: () => rowPage(sub), picks: deck, welcome: onboard })[r]();
+  ({ home, discover, pl: () => plPage(sub || ''), watch: watchPage, list: () => listPage(sub || ''), you: () => you(sub || ''), row: () => rowPage(sub), picks: deck, welcome: onboard })[r]();
   if (r !== 'picks') requestAnimationFrame(() => fitText(view));
   window.scrollTo(0, y);
 }
@@ -2385,6 +2535,18 @@ document.addEventListener('click', e => {
     return refreshYou();
   }
   if (ds.fsheet !== undefined) return filterSheet();
+  if (ds.plnew !== undefined) { const p = plCreate('New playlist'); location.hash = 'pl/' + p.id; return; }
+  if (ds.plsheet) return plSheet(ds.plsheet);
+  if (ds.pltog) { const p = plOwn(ds.pltog), k = ds.key; if (!p) return; if (p.it.some(x => x.key === k)) plRemove(p, k); else plAdd(p, ITEMS[k]); const on = p.it.some(x => x.key === k); t.setAttribute('aria-pressed', String(on)); t.querySelector('.tbd').innerHTML = on ? I.check : I.plus; t.querySelector('small').textContent = `${p.it.length} title${p.it.length === 1 ? '' : 's'}`; dirty = true; return; }
+  if (ds.plqueue !== undefined) { if (PLV) plQueueAll(PLV.p); return; }
+  if (ds.plshare !== undefined) { if (PLV && PLV.own) plShareSheet(PLV.p); return; }
+  if (ds.plvis) { const p = PLV && PLV.p; if (!p) return; p.vis = ds.plvis; plTouch(p); publish(p); dirty = true; return plShareSheet(p); }
+  if (ds.plsend) { const u = ds.plsend, p = PLV && PLV.p; if (navigator.share) navigator.share({ title: p ? p.t : 'Playlist', text: p ? `${p.t} on SeenItAll` : '', url: u }).catch(() => {}); else if (navigator.clipboard) navigator.clipboard.writeText(u).then(() => flash('Link copied')); return; }
+  if (ds.pldel !== undefined) { if (!t.dataset.armed) { t.dataset.armed = '1'; t.textContent = 'Tap again to delete'; return; } if (PLV) plDelete(PLV.p); location.hash = 'watch'; return; }
+  if (ds.plsave !== undefined) { const p = PLV && PLV.p; if (!p) return; if (plSavedOf(p.id)) { S.plSaved = S.plSaved.filter(x => x.id !== p.id); flash('Removed from your playlists'); } else { S.plSaved = [{ id: p.id, t: p.t, n: p.n || '', it: p.it, u: Date.now() }, ...(S.plSaved || [])]; flash('Saved to your playlists'); } save(); return route(true); }
+  if (ds.plcopy !== undefined) { const p = PLV && PLV.p; if (!p) return; const c = plCreate(p.t, p.it); c.d = p.d || ''; save(); flash('Copied. This one is yours to change'); location.hash = 'pl/' + c.id; return; }
+  if (ds.plrm) { const p = PLV && PLV.own && PLV.p; if (!p) return; const row = t.closest('.plr'); plRemove(p, ds.plrm); if (row) { row.style.transition = 'opacity .3s ease, transform .4s cubic-bezier(.22,.9,.24,1)'; row.style.opacity = '0'; row.style.transform = 'translateX(-30px)'; setTimeout(() => { row.remove(); renumber(); }, 320); } return; }
+  if (ds.pladd) { const p = PLV && PLV.own && PLV.p, it = ITEMS[ds.pladd]; if (!p || !it) return; if (p.it.some(x => x.key === it.key)) plRemove(p, it.key); else plAdd(p, it); const on = p.it.some(x => x.key === it.key); t.setAttribute('aria-pressed', String(on)); t.innerHTML = on ? I.check : I.plus; const l = $('#pll'); if (l) { l.innerHTML = p.it.filter(kindOk).map((x, i) => plRow(x, i, true)).join(''); } plHeadSync(); return; }
   if (ds.google !== undefined) return googleIn();
   if (ds.syncnow !== undefined) return syncNow(false);
   if (ds.vis) return setVisibility(ds.vis);
@@ -2447,12 +2609,14 @@ document.addEventListener('click', e => {
   if (ds.exp !== undefined) { const ta = $('#exp'), m = $('#expmsg'); const fb = () => { ta.focus(); ta.select(); if (m) m.textContent = 'Selected. Copy it with your device\'s copy option.'; }; if (navigator.clipboard) navigator.clipboard.writeText(ta.value).then(() => { if (m) m.textContent = 'Copied. Now paste it into Library on your other device.'; }, fb); else fb(); return; }
   if (ds.tok !== undefined) { S.token = ''; memo.clear(); save(); return route(true); }
   if (ds.wipe !== undefined) {
-    if (t.dataset.armed) { if (ME && SB) { SB.auth.signOut().catch(() => {}); ME = null; PROF = null; setBase(null); } const tok = S.token, reg = S.region; S = { token: tok, region: reg, seen: [], loved: [], watch: [], nope: [], fav: [], items: {}, hide: true, kind: '', lib: 'watch', start: S.start, deckHint: S.deckHint, moods: [], gpref: {}, eras: [], len: '', subs: true, svc: ['any'], svcMode: 'prefer', home: null, theme: S.theme, acc: S.acc, auto: null, autoSeen: [], nopeWhy: {}, queue: [], fav10: [], lay: {}, sig: {}, kpref: {}, tune: [], lowres: S.lowres, onboarded: false }; DK = null; OB = null; save(); syncTop(); return route(true); }
+    if (t.dataset.armed) { if (ME && SB) { SB.auth.signOut().catch(() => {}); ME = null; PROF = null; setBase(null); } const tok = S.token, reg = S.region; S = { token: tok, region: reg, seen: [], loved: [], watch: [], nope: [], fav: [], items: {}, hide: true, kind: '', lib: 'watch', start: S.start, deckHint: S.deckHint, moods: [], gpref: {}, eras: [], len: '', subs: true, svc: ['any'], svcMode: 'prefer', home: null, theme: S.theme, acc: S.acc, auto: null, autoSeen: [], nopeWhy: {}, queue: [], fav10: [], lay: {}, sig: {}, kpref: {}, tune: [], pl: [], plSaved: [], lowres: S.lowres, onboarded: false }; DK = null; OB = null; save(); syncTop(); return route(true); }
     t.dataset.armed = '1'; t.textContent = 'Tap again to clear everything'; return;
   }
 });
 sheet.addEventListener('click', e => { if (e.target === sheet) closeD(); });
 document.addEventListener('submit', e => {
+  const nf = e.target.closest('[data-plnewform]');
+  if (nf) { e.preventDefault(); const n = ($('#plnn') || {}).value || ''; const p = plCreate(n.trim() || 'New playlist'); plAdd(p, ITEMS[nf.dataset.key]); flash(`Added to ${p.t}`); dirty = true; return goBack(); }
   if (e.target.closest('[data-acform]')) { e.preventDefault(); return sendLink(($('#acem') || {}).value || ''); }
   if (e.target.closest('[data-unform]')) { e.preventDefault(); return saveUsername(($('#unq') || {}).value, ($('#dnq') || {}).value); }
 });
