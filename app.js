@@ -2,7 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
-const VER = 31;
+const VER = 32;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -1259,6 +1259,7 @@ function listPage(sub) {
   const L = LBY[sub]; if (!L || L === 'w') { location.replace(L === 'w' ? '#watch' : '#you'); return; }
   const all = listItems(L);
   let h = `<div class="pad lhead">${back}<h1 class="ttl">${LISTS[L][1]}</h1></div>` + (all.length || L === 's' ? lsBox(L, L === 's' ? 'Search what you\'ve seen, or add something' : 'Search what you love') : '');
+  if (L === 'l' && all.length) h += plRowHTML().replace('<section class="sh"', '<section class="sh lsonly"');
   if (L === 'l') h += all.length ? zoneHTML('fav10') : `<div class="pad"><div class="lempty">${I.heart}<b>Nothing loved yet</b><span>Heart the things you love and they collect here, ready for your top 10.</span></div></div>`;
   h += statsHTML(L, all);
   h += layRows(listA(L)) + (all.length ? ADDROW : '');

@@ -510,7 +510,26 @@ body.pdz .view .cd,body.pdz .view .cd img{user-select:none;-webkit-user-select:n
 .pldelw .lnk{color:var(--mute);font-weight:500}
 /* search inside lists */
 .lsrch .search{margin:8px 0 0}
-.view.lsearching>.sh,.view.lsearching>.addrow,.view.lsearching .hgrid{display:none}
+/* while searching, the drop targets stay on top and results sit right under them */
+.view.lsearching{display:flex;flex-direction:column}
+.view.lsearching>*{order:9}
+.view.lsearching>.lhead{order:0}.view.lsearching>.lsrch{order:1}.view.lsearching>.zone{order:2}.view.lsearching>#plrow{order:3}.view.lsearching>#lsres{order:4}
+.view.lsearching>.sh:not(.zone):not(#plrow),.view.lsearching>.addrow,.view.lsearching .hgrid{display:none}
+.view.lsearching>.zone,.view.lsearching>#plrow{margin-top:20px}
+.lsonly{display:none}.view.lsearching>.lsonly{display:block}
+.view.lsearching>.zone,.view.lsearching>#plrow{margin-top:14px}
+.view.lsearching>.zone .shh,.view.lsearching>#plrow .shh{margin-bottom:6px}
+.view.lsearching>.zone .shh p,.view.lsearching>#plrow .shh p,.view.lsearching>#plrow .plc small{display:none}
+.view.lsearching>.zone .shh h2,.view.lsearching>#plrow .shh h2{font-size:20px}
+.view.lsearching>.z-queue .zrow,.view.lsearching>.z-fav10 .zrow{grid-auto-columns:clamp(68px,18vw,92px);min-height:0}
+.view.lsearching>.z-fav10 .cd[data-rank]::before{font-size:20px;bottom:24px}
+.view.lsearching>.zone .cm{display:none}
+.view.lsearching>.zone .zempty{min-height:56px;padding:10px 14px;font-size:13px}
+.view.lsearching>.zone .zrow.is-empty{grid-auto-columns:minmax(0,1fr)}
+.view.lsearching>.zone .zslot span{font-size:18px}
+.view.lsearching>#plrow .ltiles{grid-auto-columns:clamp(78px,21vw,104px);padding-bottom:4px}
+.view.lsearching>#plrow .lfan{border-radius:14px;margin-bottom:4px}
+.view.lsearching>#plrow .plc b{font-size:12.5px;line-height:1.25}
 #lsres:empty{display:none}
 .lscount{margin:14px 0 10px}
 .lsgrid{animation:rise2 .4s cubic-bezier(.22,.9,.24,1)}
@@ -625,7 +644,7 @@ body.decking .top,body.decking .tabs,body.decking .view{display:none}
   <a href="#you" data-tab="you"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>You</a>
 </nav>
 <div class="sheet" id="sheet" hidden><div class="panel" id="panel" role="dialog" aria-modal="true" aria-label="Details" tabindex="-1"></div></div>
-<script src="data.js?v=31"></script>
-<script src="app.js?v=31"></script>
+<script src="data.js?v=32"></script>
+<script src="app.js?v=32"></script>
 </body>
 </html>
