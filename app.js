@@ -2,7 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
-const VER = 37;
+const VER = 38;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -1876,7 +1876,7 @@ function you(sub) {
   const p = YSUB;
   if (!p) {
     view.innerHTML = `<div class="pad yhub"><h1 class="ttl">You</h1>
-    <div class="pcard">${tilesHTMLs(tasteTiles(), true) || `<p class="pline">${esc(profileLine())}</p>`}<div class="pstats"><span><b>${S.seen.length}</b>seen</span><span><b>${S.loved.length}</b>loved</span><span><b>${S.watch.length}</b>to watch</span></div></div>
+    <div class="pcard">${tilesHTMLs(tasteTiles(), true) || `<p class="pline">${esc(profileLine())}</p>`}<div class="pstats"><span><b>${S.seen.length}</b>seen</span><span><b>${S.loved.length}</b>loved</span><span><b>${S.watch.length}</b>to watch</span><span id="achn" hidden><b></b>achievements</span></div></div>
     </div><section class="sh ylists"><div class="shh"><div><h2>Your lists</h2></div></div><div class="row ltiles" tabindex="0">${[['watch', 'Watchlist', '#watch'], ['loved', 'Loved', '#list/loved'], ['seen', 'Seen', '#list/seen'], ['nope', 'Hidden', '#list/nope']].map(([k, n, href]) => {
       const ks = S[k].slice(-3).reverse().filter(key => (S.items[key] || {}).p), pos = ['c', 'r', 'l'];
       const imgs = ks.map((key, i) => `<img class="f${pos[i]}" src="${IMG}${Q().thumb}${esc(S.items[key].p)}" alt="" loading="lazy">`).reverse().join('');
@@ -1884,6 +1884,7 @@ function you(sub) {
     }).join('')}</div></section><div class="pad yhub2">
     <nav class="ymenu">${YPAGES.map(([id, t, ic]) => `<a class="yrow" href="#you/${id}"><span class="yic">${ic}</span><span class="ytx"><b>${t}</b><small>${esc(ySummary(id))}</small></span>${I.r}</a>`).join('')}</nav>
     <p class="foot">Everything here stays on this device. This product uses the TMDB API but is not endorsed or certified by TMDB. Data and images from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>; streaming info from JustWatch. Version ${VER}.</p></div>`;
+    fillAchN();
     if (!PROV[S.region] && hasSvc()) providers().then(() => { if (last === 'you' && !YSUB) you(''); }).catch(() => {});
     return;
   }
@@ -1907,6 +1908,7 @@ function you(sub) {
     const kv = id => S.kpref[id] || 0;
     view.innerHTML = yhead('Taste', 'Shapes Picks, your top 10 and Home') +
       `<div class="pad">${tilesHTMLs(tasteTiles()) || '<div class="pcard"><p class="pline">Love, watch and save a few more things and a picture of your taste builds up here.</p></div>'}<p class="meta tlearn" id="learnp">${learnBusy ? `Reading ${LEARN.done} of ${LEARN.all} titles` : `Learned from ${profile().n} titles, plus how you swipe`}</p></div>` +
+      `<section class="sh ysh achs">${head('', 'Achievements', 'Sagas finished, awards ticked off, hours clocked', '')}<div id="achr"><div class="row achrow">${'<div class="ach sk2w"></div>'.repeat(3)}</div></div></section>` +
       `<section class="sh ysh">${head('', 'Fun facts', 'Oddly specific things about what you watch', '')}<div class="pad"><div class="facts" id="facts"><div class="ff sk2w"></div><div class="ff sk2w"></div><div class="ff sk2w"></div></div></div></section>` +
       (thT.length ? tileSection('tt-k', 'Themes you love', 'Tap for more of it, twice for never', thT.map(t => ({ id: 'k' + t.id, n: t.n.charAt(0).toUpperCase() + t.n.slice(1), img: () => kwDisc(t.id), a: `data-kp="${t.id}"`, c: kv(t.id) > 0 ? 'on' : kv(t.id) < 0 ? 'never' : '', bd: kv(t.id) > 0 ? I.heart : kv(t.id) < 0 ? I.x : '' })), 'ysh') : '') +
       tileSection('tt-g', 'Genres', 'Tap for more of it, twice for never', gs.map(g => ({ id: 'g' + g.id, n: g.n, img: () => genreDisc(g.id), a: `data-gp="${g.id}"`, c: gv(g.id) > 0 ? 'on' : gv(g.id) < 0 ? 'never' : '', bd: gv(g.id) > 0 ? I.heart : gv(g.id) < 0 ? I.x : '' })), 'ysh') +
@@ -1915,7 +1917,7 @@ function you(sub) {
       tileSection('tt-e', 'Eras', 'Decades you love', ERAS.map(y => ({ id: 'd' + y, n: 'The ' + y + 's', img: () => disc({ sort_by: 'vote_count.desc', 'primary_release_date.gte': y + '-01-01', 'primary_release_date.lte': (y + 9) + '-12-31' }, 1, undefined, true), a: `data-era="${y}"`, c: S.eras.includes(y) ? 'on' : '', bd: S.eras.includes(y) ? I.check : '' })), 'ysh') +
       ysec('Film length', '', `<div class="seg">${[['', 'Any'], ['s', 'Short'], ['m', 'Standard'], ['l', 'Long']].map(([v, l]) => `<button data-len="${v}" aria-pressed="${S.len === v}">${l}</button>`).join('')}</div>`) +
       ysec('Subtitles', '', `<div class="seg">${[['1', 'Fine by me'], ['0', 'English only']].map(([v, l]) => `<button data-subs="${v}" aria-pressed="${String(+S.subs) === v}">${l}</button>`).join('')}</div>`) + '<div style="height:30px"></div>';
-    arm(view); fillFacts();
+    arm(view); fillAch(); fillFacts();
   } else if (p === 'stream') {
     view.innerHTML = yhead('Where you watch', 'Picks lean towards what you can watch tonight') +
       ysec('Region', '', regionSel('reg')) +
@@ -2512,6 +2514,7 @@ const TI = {
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   flag: '<path d="M5 21V4h11l-2 4 2 4H5"/>',
+  palm: '<path d="M12 21V11"/><path d="M12 11C9 6 5 6 3 8c3 0 6 1 9 3zM12 11c3-5 7-5 9-3-3 0-6 1-9 3zM12 11c-1-4 0-7 3-8-1 3-2 5-3 8z"/>',
   trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M10 17h4"/>'
 };
 const GICON = { 35: 'smile', 18: 'mask', 28: 'boom', 12: 'compass', 16: 'palette', 80: 'blade', 99: 'camera', 10751: 'house', 14: 'wand', 36: 'columns', 27: 'ghost', 10402: 'note', 9648: 'lens', 10749: 'heart', 878: 'rocket', 53: 'eye', 10752: 'shield', 37: 'cactus', 10759: 'boom', 10765: 'rocket', 10768: 'shield', 10762: 'house', 10764: 'camera', 10767: 'camera', 10766: 'mask', 10763: 'camera' };
@@ -2555,8 +2558,9 @@ async function computeFacts() {
   const isSeen = x => S.seen.includes(x.key);
   const split = (list, a = 'Still to see', b = "Seen") => [{ h: a, items: list.filter(x => !isSeen(x)) }, { h: b, items: list.filter(isSeen) }];
   /* who made and starred in what you've seen */
-  const dirs = {}, cast = {};
-  await Promise.all(movies.slice(-90).map(async it => { try { const c = await filmCrew('m', it.id, it.key); c.d.forEach(([id, n]) => { (dirs[id] = dirs[id] || { id, n, c: 0 }).c++; }); c.c.forEach(([id, n]) => { (cast[id] = cast[id] || { id, n, c: 0 }).c++; }); } catch (e) {} }));
+  const { dirs, cast } = await seenCrew(movies);
+  /* the one or two hardest achievements earn a spot here too */
+  try { (await achievements()).filter(a => a.done && a.h >= 6).sort((a, b) => b.h - a.h).slice(0, 2).forEach(a => add(9 + a.h / 5, a.ic, a.unit === 'hours' ? `Over <b>${a.steps[a.lv - 1].toLocaleString()} hours</b> ${esc(a.sub.slice(6))}. That's ${Math.round(a.steps[a.lv - 1] / 24)} days straight.` : a.unit ? `Over <b>${a.steps[a.lv - 1].toLocaleString()} ${esc(a.sub)}</b>.` : a.f, 'ach', { ach: a })); } catch (e) {}
   const topD = Object.values(dirs).filter(d => d.c >= 2).sort((a, b) => b.c - a.c).slice(0, 4);
   await Promise.all(topD.map(async d => {
     try {
@@ -2564,8 +2568,8 @@ async function computeFacts() {
       const n = films.length, s = films.filter(x => S.seen.includes(x.key)), miss = films.filter(x => !S.seen.includes(x.key)), nm = esc(d.n);
       if (n < 3) return; /* "every film" needs a long filmography to impress, "all but one" works at any size */
       const ctx = { t: 'Films by ' + d.n, g: split(films) };
-      if (!miss.length && n >= 7) add(10 + n / 5, 'trophy', `You've seen <b>every</b> ${nm} film. All ${n} of them.`, 'dir', ctx);
-      else if (miss.length === 1) add(9 + n / 5, 'flag', `You've seen all but one ${nm} film. The missing one: <b>${esc(shortT(miss[0].t))}</b>.`, 'dir', ctx);
+      if (!miss.length) return; /* a full filmography is an achievement now */
+      if (miss.length === 1) add(9 + n / 5, 'flag', `You've seen all but one ${nm} film. The missing one: <b>${esc(shortT(miss[0].t))}</b>.`, 'dir', ctx);
       else if (miss.length && s.length >= 4 && s.length / n >= .5) add(5 + s.length / n, 'clap', `You've seen <b>${s.length} of ${n}</b> films by ${nm}.`, 'dir', ctx);
     } catch (e) {}
   }));
@@ -2579,8 +2583,7 @@ async function computeFacts() {
     const miss = parts.filter(p => !S.seen.includes(p.key)), nm = esc(colName(c));
     /* finishing a trilogy, or even all eight Harry Potters, isn't a feat. Only the really long runs count. One off is worth saying at any length: people often don't know a trilogy exists */
     const ctx = { t: colName(c), g: split(parts) };
-    if (!miss.length && parts.length >= 10) add(6 + parts.length / 2, 'trophy', `You've finished the whole <b>${nm}</b> series. All ${parts.length} films.`, 'col', ctx);
-    else if (miss.length === 1 && parts.length >= 3) add(8, 'flag', `One film off finishing ${nm}: <b>${esc(shortT(miss[0].t))}</b>.`, 'col', ctx);
+    if (miss.length === 1 && parts.length >= 3) add(8, 'flag', `One film off finishing ${nm}: <b>${esc(shortT(miss[0].t))}</b>.`, 'col', ctx);
   }));
   /* years, age, languages, ratings */
   const yc = {}; seen.forEach(it => { if (it.y) yc[it.y] = (yc[it.y] || 0) + 1; });
@@ -2607,7 +2610,7 @@ async function computeFacts() {
   const lv = S.loved.map(k => ITEMS[k] || S.items[k]).filter(it => it && it.r);
   if (lv.length >= 5) { const a = lv.reduce((s, it) => s + it.r, 0) / lv.length; if (a >= 7.6) add(3.5, 'star', `What you love averages <b>${a.toFixed(1)}</b> on TMDB. The critics agree with you.`, 'avg', { t: 'What you love', g: [{ h: 'Highest rated first', items: lv.slice().sort((a, b) => b.r - a.r) }] }); }
   const used = {}, pick = [];
-  out.sort((a, b) => b.score - a.score).forEach(f => { if ((used[f.kind] || 0) < (f.kind === 'dir' || f.kind === 'col' ? 2 : 1) && pick.length < 5) { used[f.kind] = (used[f.kind] || 0) + 1; pick.push(f); } });
+  out.sort((a, b) => b.score - a.score).forEach(f => { if ((used[f.kind] || 0) < (f.kind === 'dir' || f.kind === 'col' || f.kind === 'ach' ? 2 : 1) && pick.length < 5) { used[f.kind] = (used[f.kind] || 0) + 1; pick.push(f); } });
   return pick;
 }
 let FFL = [];
@@ -2615,14 +2618,96 @@ let FFL = [];
 async function factSheet(f, push = true) {
   const c = f.ctx; if (!c) return;
   if (c.open) return openD(c.open);
+  if (c.ach) return achSheet(c.ach);
   if (push) pushCur(); else curF = null; cur = curP = null; curF = f; show();
   const body = g => g.filter(x => x.items.length).map(x => `<section class="ffs"><h3>${esc(x.h)} <small>${x.items.length}</small></h3><div class="grid">${x.items.map(card).join('')}</div></section>`).join('') || '<p class="meta">Nothing to show here yet.</p>';
-  panel.innerHTML = sbar() + `<h2 class="ph">${esc(c.t)}</h2><p class="meta ffq">${f.html}</p><div id="ffb">${c.g ? body(c.g) : `<div class="grid">${skel(6)}</div>`}</div>`;
-  if (!c.g) { try { c.g = await c.load(); } catch (e) { c.g = []; } if (curF === f) { const b = $('#ffb'); if (b) b.innerHTML = body(c.g); } }
+  panel.innerHTML = sbar() + `<h2 class="ph">${esc(c.t)}</h2><p class="meta ffq">${f.html}</p><div id="ffb">${c.body ? c.body : c.g ? body(c.g) : `<div class="grid">${skel(6)}</div>`}</div>`;
+  if (!c.g && !c.body) { try { c.g = await c.load(); } catch (e) { c.g = []; } if (curF === f) { const b = $('#ffb'); if (b) b.innerHTML = body(c.g); } }
 }
 function fillFacts() {
   const el = $('#facts'); if (!el) return;
   funFacts().then(f => { if (!el.isConnected) return; FFL = f; el.innerHTML = f.length ? f.map((x, i) => x.ctx ? `<button class="ff" data-ff="${i}" style="animation-delay:${i * 70}ms"><span class="tgic">${svgI(TI[x.ic] || TI.star)}</span><p>${x.html}</p><span class="ffgo" aria-hidden="true">›</span></button>` : `<div class="ff" style="animation-delay:${i * 70}ms"><span class="tgic">${svgI(TI[x.ic] || TI.star)}</span><p>${x.html}</p></div>`).join('') : '<p class="meta">Mark a few more things as seen and some fun facts will turn up here.</p>'; }).catch(() => { el.innerHTML = ''; });
+}
+
+/* ---------- Achievements: sagas finished, awards ticked off, hours clocked ----------
+   sets are earned when every title is seen; levelled ones climb through tiers. h = how hard, used to pick the ones worth a fun fact */
+const BEST_PIC = [['Gladiator', 2000], ['A Beautiful Mind', 2001], ['Chicago', 2002], ['The Lord of the Rings: The Return of the King', 2003], ['Million Dollar Baby', 2004], ['Crash', 2004], ['The Departed', 2006], ['No Country for Old Men', 2007], ['Slumdog Millionaire', 2008], ['The Hurt Locker', 2008], ['The King\'s Speech', 2010], ['The Artist', 2011], ['Argo', 2012], ['12 Years a Slave', 2013], ['Birdman', 2014], ['Spotlight', 2015], ['Moonlight', 2016], ['The Shape of Water', 2017], ['Green Book', 2018], ['Parasite', 2019], ['Nomadland', 2020], ['CODA', 2021], ['Everything Everywhere All at Once', 2022], ['Oppenheimer', 2023], ['Anora', 2024], ['One Battle After Another', 2025]];
+const PALME = [['Dancer in the Dark', 2000], ['The Son\'s Room', 2001], ['The Pianist', 2002], ['Elephant', 2003], ['Fahrenheit 9/11', 2004], ['L\'Enfant', 2005], ['The Wind That Shakes the Barley', 2006], ['4 Months, 3 Weeks and 2 Days', 2007], ['The Class', 2008], ['The White Ribbon', 2009], ['Uncle Boonmee Who Can Recall His Past Lives', 2010], ['The Tree of Life', 2011], ['Amour', 2012], ['Blue Is the Warmest Colour', 2013], ['Winter Sleep', 2014], ['Dheepan', 2015], ['I, Daniel Blake', 2016], ['The Square', 2017], ['Shoplifters', 2018], ['Parasite', 2019], ['Titane', 2021], ['Triangle of Sadness', 2022], ['Anatomy of a Fall', 2023], ['Anora', 2024], ['It Was Just an Accident', 2025]];
+const GHIBLI = [['Nausicaä of the Valley of the Wind', 1984], ['Castle in the Sky', 1986], ['My Neighbor Totoro', 1988], ['Grave of the Fireflies', 1988], ['Kiki\'s Delivery Service', 1989], ['Only Yesterday', 1991], ['Porco Rosso', 1992], ['Pom Poko', 1994], ['Whisper of the Heart', 1995], ['Princess Mononoke', 1997], ['My Neighbors the Yamadas', 1999], ['Spirited Away', 2001], ['The Cat Returns', 2002], ['Howl\'s Moving Castle', 2004], ['Tales from Earthsea', 2006], ['Ponyo', 2008], ['Arrietty', 2010], ['From Up on Poppy Hill', 2011], ['The Wind Rises', 2013], ['The Tale of the Princess Kaguya', 2013], ['When Marnie Was There', 2014], ['Earwig and the Witch', 2020], ['The Boy and the Heron', 2023]];
+const SAGA_N = { 'sp-infinity': 'The Infinity Saga', 'sp-starwars': 'Star Wars', 'sp-wizarding': 'The Wizarding World', 'sp-alien': 'Alien', 'sp-mi': 'Mission: Impossible', 'sp-middleearth': 'Middle-earth' };
+let AC = { v: '', p: null }, ACHL = [];
+function achievements() { const v = ver + ':' + featV; if (AC.v === v && AC.p) return AC.p; AC = { v, p: computeAch() }; return AC.p; }
+/* every seen title's runtime (series: episodes × episode length), fetched once and cached */
+async function runtimes(list) {
+  const todo = list.slice(-400);
+  await Promise.all(todo.map(async it => { if (MAP['rt:' + it.key] != null) return; try { const r = await api(`/${it.k === 't' ? 'tv' : 'movie'}/${it.id}`); MAP['rt:' + it.key] = it.k === 't' ? (r.number_of_episodes || 0) * (((r.episode_run_time || [])[0]) || (r.last_episode_to_air && r.last_episode_to_air.runtime) || 45) : (r.runtime || 0); } catch (e) {} }));
+  saveMap();
+  const known = list.map(it => MAP['rt:' + it.key]).filter(x => x != null);
+  return known.length ? Math.round(known.reduce((a, b) => a + b, 0) * list.length / known.length / 60) : 0;
+}
+async function computeAch() {
+  const seen = S.seen.map(k => ITEMS[k] || S.items[k]).filter(Boolean), movies = seen.filter(it => it.k === 'm'), series = seen.filter(it => it.k === 't'), out = [];
+  if (seen.length < 5) return out;
+  const isSeen = x => S.seen.includes(x.key);
+  const set = (id, n, ic, items, h, sub, f) => { if (items.length < 3) return; const s = items.filter(isSeen).length; out.push({ id, n, ic, items, s, t: items.length, done: s === items.length, h, sub, f: f || `You've finished all ${items.length} films of <b>${esc(n)}</b>.` }); };
+  const resolve = async l => (await Promise.all(l.map(e => spResolve(e).catch(() => null)))).filter(Boolean);
+  const fmt = n => n.toLocaleString();
+  const lvl = (id, n, ic, v, steps, unit, sub, h) => { const i = steps.filter(x => v >= x).length; out.push({ id, n, ic, v, steps, unit, lv: i, done: i > 0, s: v, t: steps[Math.min(i, steps.length - 1)], next: steps[i], h: i ? h * i : 0, sub }); };
+  await Promise.all([
+    /* sagas: the long staff-picked ones, plus any 10+ film series from what you've seen */
+    ...STAFF.filter(s => SAGA_N[s[1]] && s[4].length >= 7).map(async s => set(s[1], SAGA_N[s[1]], 'link', await resolve(s[4]), s[4].length / 2, s[4].length + ' films')),
+    (async () => {
+      const cols = {}; movies.forEach(it => { const c = MAP['col:' + it.key]; if (c && c.id) cols[c.id] = c; });
+      await Promise.all(Object.values(cols).map(async c => { const parts = await colParts(c).catch(() => []); if (parts.length >= 10) set('col' + c.id, colName(c), 'link', parts, parts.length / 2, parts.length + ' films'); }));
+    })(),
+    (async () => set('bp', 'Best Picture', 'trophy', await resolve(BEST_PIC), 16, 'Every winner since 2000', 'You\'ve seen <b>every Best Picture winner</b> since 2000.'))(),
+    (async () => set('palme', 'Palme d\'Or', 'palm', await resolve(PALME), 18, 'Every winner since 2000', 'You\'ve seen <b>every Palme d\'Or winner</b> since 2000.'))(),
+    (async () => set('ghibli', 'Studio Ghibli', 'wand', await resolve(GHIBLI), 11, 'Every feature film', 'You\'ve seen <b>every Studio Ghibli film</b>.'))(),
+    /* directors whose whole filmography you've seen (seven films or more) */
+    (async () => {
+      const { dirs } = await seenCrew(movies);
+      await Promise.all(Object.values(dirs).filter(d => d.c >= 7).slice(0, 6).map(async d => {
+        try { const films = (await personCredits(d.id, 'Directing')).filter(x => x.k === 'm' && x.y && x.y <= today.slice(0, 4) && (x.vc || 0) >= 80); if (films.length >= 7) set('dir' + d.id, d.n, 'clap', films, films.length / 2, 'Every film', `You've seen <b>every</b> ${esc(d.n)} film. All ${films.length} of them.`); } catch (e) {}
+      }));
+    })(),
+    (async () => lvl('hm', 'Film hours', 'clock', await runtimes(movies), [50, 100, 250, 500, 1000, 2000], 'hours', 'hours of films', 2.5))(),
+    (async () => lvl('ht', 'Series hours', 'tv', await runtimes(series), [50, 100, 250, 500, 1000, 2000], 'hours', 'hours of series', 2.5))()
+  ]);
+  lvl('n', 'Seen it all', 'eye', seen.length, [50, 100, 250, 500, 1000, 2000], 'titles', 'titles seen', 2.5);
+  const langs = new Set(seen.map(it => (MAP[featKey(it)] || {}).l || it.lg).filter(Boolean));
+  lvl('lang', 'Globetrotter', 'globe', langs.size, [5, 10, 15, 20], 'languages', 'languages', 4);
+  const decs = new Set(movies.map(it => Math.floor(+it.y / 10) * 10).filter(d => d >= 1920));
+  lvl('dec', 'Time traveller', 'cal', decs.size, [6, 9, 11], 'decades', 'decades since the 1920s', 5);
+  return out;
+}
+/* who directed and starred in the films you've seen (shared by the facts and the achievements) */
+let SC = { v: '', p: null };
+function seenCrew(movies) {
+  const v = ver + ':' + featV; if (SC.v === v && SC.p) return SC.p;
+  SC = { v, p: (async () => { const dirs = {}, cast = {}; await Promise.all(movies.slice(-90).map(async it => { try { const c = await filmCrew('m', it.id, it.key); c.d.forEach(([id, n]) => { (dirs[id] = dirs[id] || { id, n, c: 0 }).c++; }); c.c.forEach(([id, n]) => { (cast[id] = cast[id] || { id, n, c: 0 }).c++; }); } catch (e) {} })); return { dirs, cast }; })() };
+  return SC.p;
+}
+const achDetail = a => a.unit ? (a.lv ? `${a.steps[a.lv - 1].toLocaleString()}+ ${a.sub}` : `${a.s.toLocaleString()} of ${a.steps[0].toLocaleString()} ${a.unit}`) : a.done ? `All ${a.t} · ${a.sub}` : `${a.s} of ${a.t} · ${a.sub}`;
+const achBar = a => { const f = a.unit ? (a.next ? (a.s - (a.lv ? a.steps[a.lv - 1] : 0)) / (a.next - (a.lv ? a.steps[a.lv - 1] : 0)) : 1) : a.s / a.t; return a.unit && !a.next ? '' : `<i class="achbar"><span style="width:${Math.max(4, Math.min(100, f * 100)).toFixed(0)}%"></span></i>`; };
+const achBadge = (a, i, k) => `<button class="ach${a.done ? '' : ' lock'}" data-ach="${i}" style="animation-delay:${k * 50}ms"><span class="achic">${svgI(TI[a.ic] || TI.trophy)}${a.unit && a.lv ? `<em>${a.lv}</em>` : ''}</span><b>${esc(a.n)}</b><small>${esc(achDetail(a))}</small>${a.done && !a.unit ? '' : achBar(a)}</button>`;
+function fillAchN() { const el = $('#achn'); if (!el) return; achievements().then(all => { const n = all.filter(a => a.done).length; if (el.isConnected && n) { el.querySelector('b').textContent = n; el.hidden = false; } }).catch(() => {}); }
+function fillAch() {
+  const el = $('#achr'); if (!el) return;
+  achievements().then(all => {
+    if (!el.isConnected) return; ACHL = all;
+    const got = all.map((a, i) => [a, i]).filter(([a]) => a.done).sort((x, y) => y[0].h - x[0].h);
+    const near = all.map((a, i) => [a, i]).filter(([a]) => !a.done && a.s > 0).map(([a, i]) => [a, i, a.unit ? a.s / a.steps[0] : a.s / a.t]).filter(x => x[2] >= .15).sort((x, y) => y[2] - x[2]).slice(0, 10);
+    if (!got.length && !near.length) { el.closest('section').remove(); return; }
+    el.innerHTML = (got.length ? `<div class="row achrow" tabindex="0">${got.map(([a, i], k) => achBadge(a, i, k)).join('')}</div>` : `<p class="meta pad">Nothing earned yet. You're closest to these.</p>`) +
+      (near.length ? `<h3 class="achh pad">Nearly there</h3><div class="row achrow" tabindex="0">${near.map(([a, i], k) => achBadge(a, i, k)).join('')}</div>` : '');
+  }).catch(() => { const s = el.closest('section'); if (s) s.remove(); });
+}
+function achSheet(a) {
+  if (!a) return;
+  const ctx = a.unit
+    ? { t: a.n, body: `<div class="achlv">${a.steps.map((x, j) => `<div class="${j < a.lv ? 'on' : ''}"><span>${svgI(TI[j < a.lv ? 'trophy' : a.ic] || TI.star)}</span><b>${x.toLocaleString()} ${esc(a.unit)}</b>${j === a.lv ? `<small>${(x - a.s).toLocaleString()} to go</small>` : ''}</div>`).join('')}</div>` }
+    : { t: a.n, g: [{ h: 'Still to see', items: a.items.filter(x => !S.seen.includes(x.key)) }, { h: 'Seen', items: a.items.filter(x => S.seen.includes(x.key)) }] };
+  factSheet({ html: esc(achDetail(a)), ctx });
 }
 
 /* ---------- Behaviour signals from Picks ----------
@@ -2851,6 +2936,7 @@ document.addEventListener('click', e => {
     dirty = false; return route(true);
   }
   if (ds.ff) return factSheet(FFL[+ds.ff]);
+  if (ds.ach) return achSheet(ACHL[+ds.ach]);
   if (ds.open) return openD(ds.open);
   if (ds.person) return openP(ds.person, ds.pn || '');
   if (ds.back !== undefined) return goBack();
