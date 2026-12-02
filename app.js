@@ -2,7 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
-const VER = 32;
+const VER = 33;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -21,7 +21,7 @@ const yearAgo = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
 /* ---------- saved state ---------- */
 const KEY = 'seenitall.v1', MKEY = 'seenitall.map';
 let S = null; try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-S = Object.assign({ token: '', region: 'GB', seen: [], loved: [], watch: [], nope: [], fav: [], items: {}, hide: true, kind: '', lib: 'watch', start: 'picks', deckHint: false, moods: [], gpref: {}, eras: [], len: '', subs: true, svc: ['any'], svcMode: 'prefer', home: null, theme: 'auto', acc: '#e5383b', auto: null, autoSeen: [], nopeWhy: {}, queue: [], fav10: [], lay: {}, sig: {}, kpref: {}, tune: [], pl: [], plSaved: [], lowres: !!(navigator.connection && navigator.connection.saveData) }, S && typeof S === 'object' ? S : {});
+S = Object.assign({ token: '', region: 'GB', seen: [], loved: [], watch: [], nope: [], fav: [], items: {}, hide: true, kind: '', lib: 'watch', start: 'picks', deckHint: false, moods: [], gpref: {}, eras: [], len: '', subs: true, svc: ['any'], svcMode: 'prefer', home: null, theme: 'auto', acc: '#e5383b', auto: null, autoSeen: [], nopeWhy: {}, queue: [], fav10: [], lay: {}, sig: {}, kpref: {}, tune: [], pl: [], plSaved: [], homeTab: 'fy', lowres: !!(navigator.connection && navigator.connection.saveData) }, S && typeof S === 'object' ? S : {});
 let MAP = {}; try { MAP = JSON.parse(localStorage.getItem(MKEY)) || {}; } catch (e) {}
 let ver = 0;
 let onSaved = null;
@@ -947,8 +947,9 @@ function bannerize(html, id) {
     .replace('<button class="arr" data-sc="-1"', `<span class="bctl"><button class="bi" data-swap="${esc(id)}" aria-label="Swap for another category">${I.shuf}</button><button class="bi" data-eye="${esc(id)}" aria-label="${min ? 'Open' : 'Fold away'} this row" aria-pressed="${!min}">${min ? EYE_SHUT : EYE}</button><button class="bi" data-rmrow="${esc(id)}" aria-label="Remove this row">${I.x}</button></span><button class="arr" data-sc="-1"`);
 }
 function home() {
+  if (S.homeTab === 'pl') return plHome();
   const defs = rowDefs(), by = {}; defs.forEach(d => by[d.id] = d);
-  let h = `<div class="pad tunewrap">${tuneBar('htq')}</div>`;
+  let h = homeSwitch() + `<div class="pad tunewrap">${tuneBar('htq')}</div>`;
   if (tuneOn()) h += lazyShelf('Tuned for you', tuneLabel(), () => tuned(1), '', 1, 'tunedrow');
   h += `<section class="hero" id="hero"><div class="sk" style="grid-area:p"></div><div class="hh"><span class="eyb">Tonight's picks</span><h1>Finding something…</h1></div></section>`;
   h += `<section class="sh" id="morepicks" hidden>${head('', 'Tonight\'s top 10', 'Saved for you and refreshed every day', 'data-go="picks"')}<div class="row" tabindex="0"></div></section>`;
@@ -1498,7 +1499,7 @@ async function plPage(id) {
   let p = plOwn(id), own = !!p, saved = plSavedOf(id);
   if (!p) {
     view.innerHTML = `<div class="pad ypage"><a class="yback" href="#watch">${I.l}Watchlist</a><div class="sk wide"></div></div>`;
-    try { p = await fetchShared(id); } catch (e) { p = null; }
+    try { p = id.startsWith('sp-') ? await spPlaylist(id) : await fetchShared(id); } catch (e) { p = null; }
     if (lastKey !== 'pl/' + id) return;
     if (!p && saved) p = saved;
     if (!p) { view.innerHTML = `<div class="pad ypage"><a class="yback" href="#watch">${I.l}Watchlist</a><div class="lempty">${PLI}<b>This playlist isn't available</b><span>It may have been made private or deleted.</span></div></div>`; return; }
@@ -1508,10 +1509,10 @@ async function plPage(id) {
   PLV = { p, own, saved: !!saved };
   p.it.forEach(x => { if (!ITEMS[x.key]) ITEMS[x.key] = Object.assign({}, x); });
   const items = p.it, meta = plMeta(p, own);
-  view.innerHTML = `<div class="pad ypage plhead"><a class="yback" href="#watch">${I.l}Watchlist</a>
+  view.innerHTML = `<div class="pad ypage plhead"><a class="yback" href="${id.startsWith('sp-') || !own ? '#home' : '#watch'}">${I.l}${id.startsWith('sp-') || !own ? 'Playlists' : 'Watchlist'}</a>
     <div class="plcov"><span class="lfan big" id="plcov">${plCover(p.it) || `<i>${PLI}</i>`}</span></div>
     ${own ? `<input class="plt" id="plt" value="${esc(p.t)}" maxlength="80" aria-label="Playlist name"><textarea class="pld" id="pld" rows="1" maxlength="500" placeholder="Add a description">${esc(p.d || '')}</textarea>` : `<h1 class="ttl plt2">${esc(p.t)}</h1>${p.d ? `<p class="pld2">${esc(p.d)}</p>` : ''}`}
-    <p class="meta" id="plmeta">${esc(meta)}</p>
+    <p class="meta" id="plmeta">${p.staff ? 'Staff pick · ' : ''}${esc(meta)}</p>
     <div class="btns plbtns">${p.it.length ? `<button class="b pri" data-plqueue>${I.play}Add all to my queue</button>` : ''}${own ? `<button class="b" data-plshare>Share</button>` : `<button class="b" data-plsave aria-pressed="${!!saved}">${saved ? I.check + 'Saved' : I.plus + 'Save'}</button><button class="b" data-plcopy>Make a copy</button>`}</div></div>
     <div class="pad"><div class="pll" id="pll">${items.map((x, i) => plRow(x, i, own)).join('') || `<div class="lempty"><span>${own ? 'Search below to add films and series, or drop posters onto this playlist on your Watchlist.' : 'Nothing in here yet.'}</span></div>`}</div>
     ${own ? `<div class="search pladd"><label for="pla">${I.search}<input id="pla" type="search" placeholder="Add a film or series" autocomplete="off"></label></div><div id="pal"></div><div class="pldelw"><button class="lnk" data-pldel>Delete this playlist</button></div>` : ''}</div><div style="height:30px"></div>`;
@@ -1577,6 +1578,79 @@ function plShareSheet(p) {
   cur = curP = null; hist = []; show();
   const url = new URL('./', location.href).href + '#pl/' + p.id;
   panel.innerHTML = sbar() + `<h2 class="ph">Share</h2><p class="meta">${esc(p.t)}</p>` + (ME ? `<div class="seg plvis">${[['private', 'Private'], ['link', 'With a link'], ['public', 'Public']].map(([v, l]) => `<button data-plvis="${v}" aria-pressed="${p.vis === v}">${l}</button>`).join('')}</div><p class="meta" id="plvm">${{ private: 'Only you can see it.', link: 'Anyone you send the link to can view and save it. It won\'t show up in search.', public: 'Anyone can find it in search, even if the rest of your profile is private.' }[p.vis]}</p>${p.vis !== 'private' ? `<div class="btns" style="margin-top:14px"><button class="b pri" data-plsend="${esc(url)}">Send the link</button></div>` : ''}` : `<p class="pline" style="margin:14px 0">Sign in to share playlists. Your account keeps them in sync too.</p><a class="b pri" href="#you/account" data-close>Sign in</a>`);
+}
+
+/* ---------- Staff picks: hand-made playlists, matched to TMDB by title and year on first view ---------- */
+const STAFF = [
+  ['story', 'sp-starwars', 'Star Wars in story order', 'The whole saga in the order it happens, prequels to sequels, with the two spin-offs slotted in.', [['The Phantom Menace', 1999], ['Attack of the Clones', 2002], ['Revenge of the Sith', 2005], ['Solo: A Star Wars Story', 2018], ['Rogue One: A Star Wars Story', 2016], ['Star Wars', 1977], ['The Empire Strikes Back', 1980], ['Return of the Jedi', 1983], ['The Force Awakens', 2015], ['The Last Jedi', 2017], ['The Rise of Skywalker', 2019]]],
+  ['story', 'sp-infinity', 'Marvel\'s Infinity Saga in story order', 'From 1940s Brooklyn to Endgame: all 23 films in timeline order.', [['Captain America: The First Avenger', 2011], ['Captain Marvel', 2019], ['Iron Man', 2008], ['Iron Man 2', 2010], ['The Incredible Hulk', 2008], ['Thor', 2011], ['The Avengers', 2012], ['Thor: The Dark World', 2013], ['Iron Man 3', 2013], ['Captain America: The Winter Soldier', 2014], ['Guardians of the Galaxy', 2014], ['Guardians of the Galaxy Vol. 2', 2017], ['Avengers: Age of Ultron', 2015], ['Ant-Man', 2015], ['Captain America: Civil War', 2016], ['Black Widow', 2021], ['Black Panther', 2018], ['Spider-Man: Homecoming', 2017], ['Doctor Strange', 2016], ['Thor: Ragnarok', 2017], ['Ant-Man and the Wasp', 2018], ['Avengers: Infinity War', 2018], ['Avengers: Endgame', 2019]]],
+  ['story', 'sp-middleearth', 'Middle-earth in story order', 'Bilbo\'s adventure first, then the Fellowship. Six films, one long journey.', [['The Hobbit: An Unexpected Journey', 2012], ['The Hobbit: The Desolation of Smaug', 2013], ['The Hobbit: The Battle of the Five Armies', 2014], ['The Lord of the Rings: The Fellowship of the Ring', 2001], ['The Lord of the Rings: The Two Towers', 2002], ['The Lord of the Rings: The Return of the King', 2003]]],
+  ['story', 'sp-wizarding', 'The Wizarding World in story order', 'Newt Scamander\'s 1920s first, then all eight years at Hogwarts.', [['Fantastic Beasts and Where to Find Them', 2016], ['Fantastic Beasts: The Crimes of Grindelwald', 2018], ['Fantastic Beasts: The Secrets of Dumbledore', 2022], ['Harry Potter and the Philosopher\'s Stone', 2001], ['Harry Potter and the Chamber of Secrets', 2002], ['Harry Potter and the Prisoner of Azkaban', 2004], ['Harry Potter and the Goblet of Fire', 2005], ['Harry Potter and the Order of the Phoenix', 2007], ['Harry Potter and the Half-Blood Prince', 2009], ['Harry Potter and the Deathly Hallows: Part 1', 2010], ['Harry Potter and the Deathly Hallows: Part 2', 2011]]],
+  ['story', 'sp-alien', 'Alien in story order', 'From the Engineers to Resurrection, with Romulus where it belongs: between Alien and Aliens.', [['Prometheus', 2012], ['Alien: Covenant', 2017], ['Alien', 1979], ['Alien: Romulus', 2024], ['Aliens', 1986], ['Alien 3', 1992], ['Alien Resurrection', 1997]]],
+  ['story', 'sp-madmax', 'Mad Max in story order', 'The Wasteland from the beginning, with Furiosa leading straight into Fury Road.', [['Mad Max', 1979], ['Mad Max 2', 1981], ['Mad Max Beyond Thunderdome', 1985], ['Furiosa: A Mad Max Saga', 2024], ['Mad Max: Fury Road', 2015]]],
+  ['story', 'sp-apes', 'Planet of the Apes: the new saga', 'Caesar\'s rise and what came after. Four films, one story.', [['Rise of the Planet of the Apes', 2011], ['Dawn of the Planet of the Apes', 2014], ['War for the Planet of the Apes', 2017], ['Kingdom of the Planet of the Apes', 2024]]],
+  ['runs', 'sp-mi', 'Mission: Impossible, all eight', 'Ethan Hunt, three decades of stunts, in order.', [['Mission: Impossible', 1996], ['Mission: Impossible II', 2000], ['Mission: Impossible III', 2006], ['Mission: Impossible - Ghost Protocol', 2011], ['Mission: Impossible - Rogue Nation', 2015], ['Mission: Impossible - Fallout', 2018], ['Mission: Impossible - Dead Reckoning Part One', 2023], ['Mission: Impossible - The Final Reckoning', 2025]]],
+  ['runs', 'sp-craig', 'Bond: the Daniel Craig years', 'Five films that tell one complete story.', [['Casino Royale', 2006], ['Quantum of Solace', 2008], ['Skyfall', 2012], ['Spectre', 2015], ['No Time to Die', 2021]]],
+  ['runs', 'sp-darkknight', 'The Dark Knight trilogy', 'Nolan\'s Batman, beginning to end.', [['Batman Begins', 2005], ['The Dark Knight', 2008], ['The Dark Knight Rises', 2012]]],
+  ['runs', 'sp-bttf', 'Back to the Future', 'All three. Great Scott.', [['Back to the Future', 1985], ['Back to the Future Part II', 1989], ['Back to the Future Part III', 1990]]],
+  ['runs', 'sp-toystory', 'Toy Story 1 to 4', 'Woody, Buzz and the gang, from the first film to the last.', [['Toy Story', 1995], ['Toy Story 2', 1999], ['Toy Story 3', 2010], ['Toy Story 4', 2019]]],
+  ['runs', 'sp-before', 'The Before trilogy', 'Jesse and Céline, nine years apart each time.', [['Before Sunrise', 1995], ['Before Sunset', 2004], ['Before Midnight', 2013]]],
+  ['runs', 'sp-cornetto', 'The Cornetto trilogy', 'Edgar Wright, Simon Pegg and Nick Frost: zombies, cults and a pub crawl.', [['Shaun of the Dead', 2004], ['Hot Fuzz', 2007], ['The World\'s End', 2013]]],
+  ['packs', 'sp-nolan', 'Christopher Nolan, in order', 'Watch a director grow, from a tiny debut to Oppenheimer.', [['Following', 1998], ['Memento', 2000], ['Insomnia', 2002], ['Batman Begins', 2005], ['The Prestige', 2006], ['The Dark Knight', 2008], ['Inception', 2010], ['The Dark Knight Rises', 2012], ['Interstellar', 2014], ['Dunkirk', 2017], ['Tenet', 2020], ['Oppenheimer', 2023]]],
+  ['packs', 'sp-ghibli', 'Studio Ghibli starter pack', 'Gentlest first, wildest last. Ten films to fall in love with.', [['My Neighbor Totoro', 1988], ['Kiki\'s Delivery Service', 1989], ['Spirited Away', 2001], ['Howl\'s Moving Castle', 2004], ['Castle in the Sky', 1986], ['Porco Rosso', 1992], ['Nausicaä of the Valley of the Wind', 1984], ['Princess Mononoke', 1997], ['Ponyo', 2008], ['The Boy and the Heron', 2023]]],
+  ['packs', 'sp-mind', 'Mind-benders to watch twice', 'Films that change the second time round.', [['Memento', 2000], ['Primer', 2004], ['Coherence', 2013], ['Arrival', 2016], ['Predestination', 2014], ['Inception', 2010], ['Shutter Island', 2010], ['Donnie Darko', 2001], ['Triangle', 2009], ['Enemy', 2013], ['The Prestige', 2006], ['Everything Everywhere All at Once', 2022]]],
+  ['packs', 'sp-comfort', 'Comfort films for a bad week', 'Warm, funny and kind. Pick one and put the kettle on.', [['Paddington 2', 2017], ['The Princess Bride', 1987], ['Chef', 2014], ['School of Rock', 2003], ['Hunt for the Wilderpeople', 2016], ['Little Miss Sunshine', 2006], ['The Grand Budapest Hotel', 2014], ['About Time', 2013], ['Amélie', 2001], ['Groundhog Day', 1993], ['Paddington', 2014]]],
+  ['packs', 'sp-heists', 'Heists done right', 'Plans, crews, double-crosses and getaways, from 1955 to now.', [['Rififi', 1955], ['The Italian Job', 1969], ['Heat', 1995], ['Ocean\'s Eleven', 2001], ['Inside Man', 2006], ['The Town', 2010], ['Hell or High Water', 2016], ['Baby Driver', 2017], ['Logan Lucky', 2017], ['Widows', 2018]]],
+  ['packs', 'sp-tv', 'Prestige TV starter pack', 'The series everyone says you have to see.', [['The Sopranos', 1999, 't'], ['The Wire', 2002, 't'], ['Breaking Bad', 2008, 't'], ['Mad Men', 2007, 't'], ['The Leftovers', 2014, 't'], ['Better Call Saul', 2015, 't'], ['Fleabag', 2016, 't'], ['Succession', 2018, 't'], ['Chernobyl', 2019, 't'], ['True Detective', 2014, 't']]]
+];
+const STAFF_GROUPS = [['story', 'In story order', 'Whole sagas, in the order they happen'], ['runs', 'Watch straight through', 'Trilogies and runs, start to finish'], ['packs', 'Starter packs and moods', 'Where to begin, and what fits the evening']];
+const spOf = id => STAFF.find(s => s[1] === id);
+async function spResolve(e) {
+  const k = e[2] || 'm', key = 'spr:' + slug(e[0]) + '-' + e[1] + k, c = MAP[key];
+  if (c && c.key) { if (!ITEMS[c.key]) ITEMS[c.key] = Object.assign({}, c); return ITEMS[c.key]; }
+  const path = k === 't' ? '/search/tv' : '/search/movie', yk = k === 't' ? 'first_air_date_year' : 'primary_release_year';
+  let r = await api(path, { query: e[0], [yk]: e[1] }), best = (r.results || []).slice().sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0))[0];
+  if (!best) { r = await api(path, { query: e[0] }); const o = (r.results || []).map(x => ({ x, d: Math.abs(+(x.release_date || x.first_air_date || '0').slice(0, 4) - e[1]) })).filter(o => o.d <= 1).sort((a, b) => a.d - b.d || (b.x.vote_count || 0) - (a.x.vote_count || 0))[0]; best = o && o.x; }
+  if (!best) return null;
+  const it = mk(best, k); MAP[key] = plSnap(it); saveMap(); return it;
+}
+async function spPlaylist(id) {
+  const s = spOf(id); if (!s) return null;
+  const its = (await Promise.all(s[4].map(e => spResolve(e).catch(() => null)))).filter(Boolean);
+  return { id, t: s[2], d: s[3], it: its.map(plSnap), vis: 'public', n: 'SeenItAll', u: 0, staff: true };
+}
+const spCached = s => s[4].map(e => MAP['spr:' + slug(e[0]) + '-' + e[1] + (e[2] || 'm')]).filter(x => x && x.key);
+function spCard(s) { const its = spCached(s); return `<a class="ltile plc" href="#pl/${s[1]}" data-sp="${s[1]}"><span class="lfan">${plCover(its) || `<i>${PLI}</i>`}</span><b>${esc(s[2])}</b><small>${s[4].length} ${s[4].every(e => e[2] === 't') ? 'series' : 'titles'}</small></a>`; }
+/* Home, Playlists side */
+function plHome() {
+  let h = homeSwitch();
+  if ((S.pl || []).length || (S.plSaved || []).length) h += plRowHTML().replace('<section class="sh" id="plrow">', '<section class="sh" id="plrow">');
+  else h += `<section class="sh">${head('', 'Your playlists', 'Make your own watch orders, then keep or share them', '')}<div class="row ltiles" tabindex="0"><button class="ltile plc plnew" data-plnew><span class="lfan"><i>${I.plus}</i></span><b>New playlist</b><small>Start one now</small></button></div></section>`;
+  STAFF_GROUPS.forEach(([g, t, sub]) => {
+    const id = 'spg-' + g, list = STAFF.filter(s => s[0] === g);
+    LOAD.set(id, el => list.forEach(async s => {
+      if (spCached(s).length >= Math.min(3, s[4].length)) return;
+      await Promise.all(s[4].slice(0, 3).map(e => spResolve(e).catch(() => null)));
+      const c = el.querySelector(`[data-sp="${s[1]}"] .lfan`); if (c) { c.innerHTML = plCover(spCached(s)) || `<i>${PLI}</i>`; c.classList.add('pop'); }
+    }));
+    h += `<section class="sh" id="${id}" data-lazy>${head(id, t, sub, '')}<div class="row ltiles" tabindex="0">${list.map(spCard).join('')}</div></section>`;
+  });
+  h += `<section class="sh" id="comrow" hidden>${head('comrow', 'From the community', 'Playlists other people have made public', '')}<div class="row ltiles" tabindex="0"></div></section><div style="height:30px"></div>`;
+  view.innerHTML = h; arm(view); fitText(view); communityRow();
+}
+async function communityRow() {
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/playlists?select=id,title,owner_name,items&visibility=eq.public&order=updated_at.desc&limit=24`, { headers: { apikey: SB_KEY } });
+    if (!r.ok) return; const rows = await r.json(), sec = $('#comrow'); if (!sec || !rows.length) return;
+    sec.querySelector('.row').innerHTML = rows.map(p => `<a class="ltile plc" href="#pl/${esc(p.id)}"><span class="lfan">${plCover(p.items || []) || `<i>${PLI}</i>`}</span><b>${esc(p.title)}</b><small>${p.owner_name ? '@' + esc(p.owner_name) + ' · ' : ''}${(p.items || []).length} titles</small></a>`).join('');
+    sec.hidden = false; fitText(sec);
+  } catch (e) {}
+}
+const homeSwitch = () => `<div class="pad hswp"><div class="hsw" role="tablist" aria-label="Home">${[['fy', 'For you'], ['pl', 'Playlists']].map(([v, l]) => `<button role="tab" data-htab="${v}" aria-selected="${(S.homeTab || 'fy') === v}">${l}</button>`).join('')}</div></div>`;
+function switchHome(v) {
+  if ((S.homeTab || 'fy') === v) return; S.homeTab = v; saveQuiet();
+  view.classList.add('hfade');
+  setTimeout(() => { window.scrollTo(0, 0); route(true); requestAnimationFrame(() => view.classList.remove('hfade')); }, 220);
 }
 
 /* ---------- Account and sync (Supabase) ----------
@@ -2558,6 +2632,7 @@ document.addEventListener('click', e => {
     return refreshYou();
   }
   if (ds.fsheet !== undefined) return filterSheet();
+  if (ds.htab) return switchHome(ds.htab);
   if (ds.plnew !== undefined) { const p = plCreate('New playlist'); location.hash = 'pl/' + p.id; return; }
   if (ds.plsheet) return plSheet(ds.plsheet);
   if (ds.pltog) { const p = plOwn(ds.pltog), k = ds.key; if (!p) return; if (p.it.some(x => x.key === k)) plRemove(p, k); else plAdd(p, ITEMS[k]); const on = p.it.some(x => x.key === k); t.setAttribute('aria-pressed', String(on)); t.querySelector('.tbd').innerHTML = on ? I.check : I.plus; t.querySelector('small').textContent = `${p.it.length} title${p.it.length === 1 ? '' : 's'}`; dirty = true; return; }

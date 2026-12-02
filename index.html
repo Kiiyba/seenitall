@@ -534,6 +534,16 @@ body.pdz .view .cd,body.pdz .view .cd img{user-select:none;-webkit-user-select:n
 .lscount{margin:14px 0 10px}
 .lsgrid{animation:rise2 .4s cubic-bezier(.22,.9,.24,1)}
 .lsh{font-size:14px;color:var(--mute);font-weight:600;margin:26px 0 4px}
+/* Home switch */
+.hswp{margin-top:14px}
+.hsw{display:inline-flex;gap:20px}
+.hsw button{position:relative;padding:4px 0 8px;font:800 24px/1 'Big Shoulders Display',Impact,sans-serif;letter-spacing:.01em;color:var(--mute);transition:color .4s ease}
+.hsw button::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;border-radius:2px;background:var(--acc);transform:scaleX(0);transform-origin:left;transition:transform .5s cubic-bezier(.22,.9,.24,1)}
+.hsw button[aria-selected=true]{color:var(--ink)}
+.hsw button[aria-selected=true]::after{transform:scaleX(1)}
+.view{transition:opacity .22s ease}
+.view.hfade{opacity:0}
+.lfan.pop img{animation:rise2 .5s cubic-bezier(.22,.9,.24,1) both}
 /* first-run setup */
 body.onb .top,body.onb .tabs{display:none}
 body.onb{padding-bottom:0}
@@ -644,7 +654,7 @@ body.decking .top,body.decking .tabs,body.decking .view{display:none}
   <a href="#you" data-tab="you"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>You</a>
 </nav>
 <div class="sheet" id="sheet" hidden><div class="panel" id="panel" role="dialog" aria-modal="true" aria-label="Details" tabindex="-1"></div></div>
-<script src="data.js?v=32"></script>
-<script src="app.js?v=32"></script>
+<script src="data.js?v=33"></script>
+<script src="app.js?v=33"></script>
 </body>
 </html>
