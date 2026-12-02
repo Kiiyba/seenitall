@@ -2,7 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
-const VER = 35;
+const VER = 36;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -707,11 +707,11 @@ function setup(msg) {
 }
 
 /* ---------- detail + person sheets ---------- */
-let cur = null, curP = null, hist = [], dirty = false;
+let cur = null, curP = null, curF = null, hist = [], dirty = false;
 function show() { if (sheet.hidden) { sheet.hidden = false; document.body.classList.add('lock'); } panel.scrollTop = 0; }
-function pushCur() { if (!sheet.hidden && (cur || curP)) hist.push(cur ? { f: cur } : { p: curP }); }
-function closeD() { trailersDone(); sheet.hidden = true; document.body.classList.remove('lock'); panel.innerHTML = ''; cur = curP = null; hist = []; if (dirty) { dirty = false; if (last === 'picks') { if (!DK) deck(); else renderDk(0); } else route(true); } }
-function goBack() { const h = hist.pop(); if (!h) return; if (h.f) openD(h.f, false); else openP(h.p.id, h.p.n, false); }
+function pushCur() { if (!sheet.hidden && (cur || curP || curF)) hist.push(cur ? { f: cur } : curP ? { p: curP } : { x: curF }); curF = null; }
+function closeD() { trailersDone(); sheet.hidden = true; document.body.classList.remove('lock'); panel.innerHTML = ''; cur = curP = curF = null; hist = []; if (dirty) { dirty = false; if (last === 'picks') { if (!DK) deck(); else renderDk(0); } else route(true); } }
+function goBack() { const h = hist.pop(); if (!h) return; if (h.f) openD(h.f, false); else if (h.x) factSheet(h.x, false); else openP(h.p.id, h.p.n, false); }
 const sbar = () => `<div class="sbar">${hist.length ? `<button class="x" data-back aria-label="Back">${I.back}</button>` : '<span></span>'}<button class="x" data-close aria-label="Close">${I.x}</button></div>`;
 const hidBar = key => S.nope.includes(key) ? `<div class="hidbar"><span>You marked this Not interested, so it's hidden everywhere.</span><button class="b pri" data-unhide="${esc(key)}">Bring it back</button></div>` : '';
 const actBtns = it => [['seen', 'Seen', I.check], ['loved', 'Loved', I.heart], ['watch', 'Watchlist', I.plus], ['nope', S.nope.includes(it.key) ? 'Hidden · tap to undo' : 'Not interested', I.x]].map(([k, l, ic]) => `<button class="b" data-act="${k}" data-id="${esc(it.key)}" aria-pressed="${S[k].includes(it.key)}">${ic}${l}</button>`).join('') + `<button class="b" data-plsheet="${esc(it.key)}">${PLI}Playlist</button>`;
@@ -2551,7 +2551,9 @@ function funFacts() { const v = ver + ':' + featV; if (FF.v === v && FF.p) retur
 async function computeFacts() {
   const seen = S.seen.map(k => ITEMS[k] || S.items[k]).filter(Boolean), movies = seen.filter(it => it.k === 'm'), out = [];
   if (seen.length < 5) return out;
-  const add = (score, ic, html, kind) => out.push({ score, ic, html, kind });
+  const add = (score, ic, html, kind, ctx) => out.push({ score, ic, html, kind, ctx });
+  const isSeen = x => S.seen.includes(x.key);
+  const split = (list, a = 'Still to see', b = "Seen") => [{ h: a, items: list.filter(x => !isSeen(x)) }, { h: b, items: list.filter(isSeen) }];
   /* who made and starred in what you've seen */
   const dirs = {}, cast = {};
   await Promise.all(movies.slice(-90).map(async it => { try { const c = await filmCrew('m', it.id, it.key); c.d.forEach(([id, n]) => { (dirs[id] = dirs[id] || { id, n, c: 0 }).c++; }); c.c.forEach(([id, n]) => { (cast[id] = cast[id] || { id, n, c: 0 }).c++; }); } catch (e) {} }));
@@ -2560,46 +2562,67 @@ async function computeFacts() {
     try {
       const films = (await personCredits(d.id, 'Directing')).filter(x => x.k === 'm' && x.y && x.y <= today.slice(0, 4) && (x.vc || 0) >= 80);
       const n = films.length, s = films.filter(x => S.seen.includes(x.key)), miss = films.filter(x => !S.seen.includes(x.key)), nm = esc(d.n);
-      if (n < 3) return;
-      if (!miss.length) add(10 + n / 5, 'trophy', `You've seen <b>every</b> ${nm} film. All ${n} of them.`, 'dir');
-      else if (miss.length === 1) add(9 + n / 5, 'flag', `You've seen all but one ${nm} film. The missing one: <b>${esc(shortT(miss[0].t))}</b>.`, 'dir');
-      else if (s.length / n >= .5) add(5 + s.length / n, 'clap', `You've seen <b>${s.length} of ${n}</b> films by ${nm}.`, 'dir');
+      if (n < 5) return; /* a three-film filmography is nothing to brag about */
+      const ctx = { t: 'Films by ' + d.n, g: split(films) };
+      if (!miss.length && n >= 7) add(10 + n / 5, 'trophy', `You've seen <b>every</b> ${nm} film. All ${n} of them.`, 'dir', ctx);
+      else if (miss.length === 1 && n >= 6) add(9 + n / 5, 'flag', `You've seen all but one ${nm} film. The missing one: <b>${esc(shortT(miss[0].t))}</b>.`, 'dir', ctx);
+      else if (miss.length && s.length >= 4 && s.length / n >= .5) add(5 + s.length / n, 'clap', `You've seen <b>${s.length} of ${n}</b> films by ${nm}.`, 'dir', ctx);
     } catch (e) {}
   }));
   const ta = Object.values(cast).sort((a, b) => b.c - a.c)[0];
-  if (ta && ta.c >= 3) add(4 + ta.c / 2, 'user', `<b>${esc(ta.n)}</b> is in ${ta.c} films you've seen. More than anyone else.`, 'cast');
+  if (ta && ta.c >= 3) add(4 + ta.c / 2, 'user', `<b>${esc(ta.n)}</b> is in ${ta.c} films you've seen. More than anyone else.`, 'cast', { t: ta.n, load: async () => split((await personCredits(ta.id, 'Acting')).filter(x => x.k === 'm' && x.y && x.y <= today.slice(0, 4)).sort((a, b) => (b.vc || 0) - (a.vc || 0)).slice(0, 40), 'Not seen yet') });
   /* series you've finished or nearly finished */
   for (const it of movies.slice(-60)) { const c = MAP['col:' + it.key]; if (c === undefined) { colOf(it).catch(() => {}); } }
   const cols = {}; movies.forEach(it => { const c = MAP['col:' + it.key]; if (c && c.id) cols[c.id] = c; });
   await Promise.all(Object.values(cols).slice(0, 12).map(async c => {
     const parts = await colParts(c); if (parts.length < 2) return;
     const miss = parts.filter(p => !S.seen.includes(p.key)), nm = esc(colName(c));
-    if (!miss.length) add(6 + parts.length / 2, 'trophy', `You've finished the whole <b>${nm}</b> series.`, 'col');
-    else if (miss.length === 1 && parts.length >= 3) add(8, 'flag', `One film off finishing ${nm}: <b>${esc(shortT(miss[0].t))}</b>.`, 'col');
+    /* finishing a trilogy, or even all eight Harry Potters, isn't a feat. Only the really long runs count */
+    const ctx = { t: colName(c), g: split(parts) };
+    if (!miss.length && parts.length >= 10) add(6 + parts.length / 2, 'trophy', `You've finished the whole <b>${nm}</b> series. All ${parts.length} films.`, 'col', ctx);
+    else if (miss.length === 1 && parts.length >= 7) add(8, 'flag', `One film off finishing ${nm}: <b>${esc(shortT(miss[0].t))}</b>.`, 'col', ctx);
   }));
   /* years, age, languages, ratings */
   const yc = {}; seen.forEach(it => { if (it.y) yc[it.y] = (yc[it.y] || 0) + 1; });
   const fy = Object.entries(yc).sort((a, b) => b[1] - a[1])[0];
-  if (fy && fy[1] >= 4) add(3 + fy[1] / 3, 'cal', `<b>${fy[0]}</b> is your year. You've seen ${fy[1]} things from it.`, 'year');
+  if (fy && fy[1] >= 4) add(3 + fy[1] / 3, 'cal', `<b>${fy[0]}</b> is your year. You've seen ${fy[1]} things from it.`, 'year', { t: 'Your ' + fy[0], g: [{ h: 'What you\'ve seen from ' + fy[0], items: seen.filter(it => it.y === fy[0]) }] });
+  /* a recent year you've skipped entirely, but only when the years either side are well covered, so it stands out */
+  const Y = +today.slice(0, 4), my = {}; movies.forEach(it => { if (+it.y) my[+it.y] = (my[+it.y] || 0) + 1; });
+  const recent = movies.filter(it => +it.y >= Y - 15 && +it.y < Y).length;
+  const gaps = []; for (let y = Y - 14; y < Y - 1; y++) if (!my[y]) gaps.push(y);
+  if (recent >= 25 && gaps.length && gaps.length <= 2) {
+    const g = gaps.map(y => ({ y, n: Math.min(my[y - 1] || 0, my[y + 1] || 0) })).sort((a, b) => b.n - a.n)[0];
+    if (g.n >= 2) add(6 + g.n / 2, 'cal', `You haven't seen a single film from <b>${g.y}</b>. You've seen ${my[g.y - 1]} from ${g.y - 1} and ${my[g.y + 1]} from ${g.y + 1}.`, 'gap', { t: 'Films from ' + g.y, load: async () => [{ h: 'The big ones from ' + g.y, items: (await api('/discover/movie', { primary_release_year: g.y, sort_by: 'vote_count.desc', include_adult: false })).results.map(x => mk(x, 'm')).filter(x => x && !S.nope.includes(x.key)) }] });
+  }
   const old = seen.filter(it => +it.y).sort((a, b) => +a.y - +b.y)[0];
-  if (old && +old.y < 1975) add(3 + (1975 - +old.y) / 15, 'clock', `The oldest thing you've seen is <b>${esc(shortT(old.t))}</b>, from ${old.y}.`, 'old');
+  if (old && +old.y < 1975) add(3 + (1975 - +old.y) / 15, 'clock', `The oldest thing you've seen is <b>${esc(shortT(old.t))}</b>, from ${old.y}.`, 'old', { t: 'Your oldest', g: [{ h: 'Oldest first', items: seen.filter(it => +it.y && +it.y < 1990).sort((a, b) => +a.y - +b.y).slice(0, 18) }] });
   const langs = new Set(seen.map(it => (MAP[featKey(it)] || {}).l || it.lg).filter(Boolean));
   if (langs.size >= 4) add(3 + langs.size / 3, 'globe', `You've watched things in <b>${langs.size} languages</b>.`, 'lang');
   const mins = seen.map(it => MAP['rt:' + it.key]).filter(x => x != null);
   if (mins.length >= seen.length * .6 && mins.length >= 10) { const h = Math.round(mins.reduce((a, b) => a + b, 0) * seen.length / mins.length / 60); add(4, 'clock', `About <b>${h.toLocaleString()} hours</b> of watching. That's ${Math.round(h / 24)} days straight.`, 'hours'); }
   const gems = seen.filter(it => it.vc && it.vc < 500);
-  if (gems.length >= 3) add(3 + gems.length / 4, 'gem', `<b>${gems.length}</b> things you've seen have under 500 votes on TMDB. Proper deep cuts.`, 'gems');
+  if (gems.length >= 3) add(3 + gems.length / 4, 'gem', `<b>${gems.length}</b> things you've seen have under 500 votes on TMDB. Proper deep cuts.`, 'gems', { t: 'Deep cuts', g: [{ h: 'Under 500 votes on TMDB', items: gems.sort((a, b) => a.vc - b.vc) }] });
   const brave = S.loved.map(k => ITEMS[k] || S.items[k]).filter(it => it && it.r && it.r < 6.2).sort((a, b) => a.r - b.r)[0];
-  if (brave) add(5, 'heart', `You loved <b>${esc(shortT(brave.t))}</b>, rated just ${brave.r.toFixed(1)} on TMDB. A brave call.`, 'brave');
+  if (brave) add(5, 'heart', `You loved <b>${esc(shortT(brave.t))}</b>, rated just ${brave.r.toFixed(1)} on TMDB. A brave call.`, 'brave', { open: brave.key });
   const lv = S.loved.map(k => ITEMS[k] || S.items[k]).filter(it => it && it.r);
-  if (lv.length >= 5) { const a = lv.reduce((s, it) => s + it.r, 0) / lv.length; if (a >= 7.6) add(3.5, 'star', `What you love averages <b>${a.toFixed(1)}</b> on TMDB. The critics agree with you.`, 'avg'); }
+  if (lv.length >= 5) { const a = lv.reduce((s, it) => s + it.r, 0) / lv.length; if (a >= 7.6) add(3.5, 'star', `What you love averages <b>${a.toFixed(1)}</b> on TMDB. The critics agree with you.`, 'avg', { t: 'What you love', g: [{ h: 'Highest rated first', items: lv.slice().sort((a, b) => b.r - a.r) }] }); }
   const used = {}, pick = [];
   out.sort((a, b) => b.score - a.score).forEach(f => { if ((used[f.kind] || 0) < (f.kind === 'dir' || f.kind === 'col' ? 2 : 1) && pick.length < 5) { used[f.kind] = (used[f.kind] || 0) + 1; pick.push(f); } });
   return pick;
 }
+let FFL = [];
+/* the story behind a fact: what you've seen and what's still out there */
+async function factSheet(f, push = true) {
+  const c = f.ctx; if (!c) return;
+  if (c.open) return openD(c.open);
+  if (push) pushCur(); else curF = null; cur = curP = null; curF = f; show();
+  const body = g => g.filter(x => x.items.length).map(x => `<section class="ffs"><h3>${esc(x.h)} <small>${x.items.length}</small></h3><div class="grid">${x.items.map(card).join('')}</div></section>`).join('') || '<p class="meta">Nothing to show here yet.</p>';
+  panel.innerHTML = sbar() + `<h2 class="ph">${esc(c.t)}</h2><p class="meta ffq">${f.html}</p><div id="ffb">${c.g ? body(c.g) : `<div class="grid">${skel(6)}</div>`}</div>`;
+  if (!c.g) { try { c.g = await c.load(); } catch (e) { c.g = []; } if (curF === f) { const b = $('#ffb'); if (b) b.innerHTML = body(c.g); } }
+}
 function fillFacts() {
   const el = $('#facts'); if (!el) return;
-  funFacts().then(f => { if (!el.isConnected) return; el.innerHTML = f.length ? f.map((x, i) => `<div class="ff" style="animation-delay:${i * 70}ms"><span class="tgic">${svgI(TI[x.ic] || TI.star)}</span><p>${x.html}</p></div>`).join('') : '<p class="meta">Mark a few more things as seen and some fun facts will turn up here.</p>'; }).catch(() => { el.innerHTML = ''; });
+  funFacts().then(f => { if (!el.isConnected) return; FFL = f; el.innerHTML = f.length ? f.map((x, i) => x.ctx ? `<button class="ff" data-ff="${i}" style="animation-delay:${i * 70}ms"><span class="tgic">${svgI(TI[x.ic] || TI.star)}</span><p>${x.html}</p><span class="ffgo" aria-hidden="true">›</span></button>` : `<div class="ff" style="animation-delay:${i * 70}ms"><span class="tgic">${svgI(TI[x.ic] || TI.star)}</span><p>${x.html}</p></div>`).join('') : '<p class="meta">Mark a few more things as seen and some fun facts will turn up here.</p>'; }).catch(() => { el.innerHTML = ''; });
 }
 
 /* ---------- Behaviour signals from Picks ----------
@@ -2827,6 +2850,7 @@ document.addEventListener('click', e => {
     if (ds.qa !== undefined) { if (last === 'list') { dirty = false; return route(true); } qaList($('#qa') ? $('#qa').value : ''); dirty = false; return; }
     dirty = false; return route(true);
   }
+  if (ds.ff) return factSheet(FFL[+ds.ff]);
   if (ds.open) return openD(ds.open);
   if (ds.person) return openP(ds.person, ds.pn || '');
   if (ds.back !== undefined) return goBack();
