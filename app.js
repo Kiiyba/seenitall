@@ -2,7 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
-const VER = 36;
+const VER = 37;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -2562,10 +2562,10 @@ async function computeFacts() {
     try {
       const films = (await personCredits(d.id, 'Directing')).filter(x => x.k === 'm' && x.y && x.y <= today.slice(0, 4) && (x.vc || 0) >= 80);
       const n = films.length, s = films.filter(x => S.seen.includes(x.key)), miss = films.filter(x => !S.seen.includes(x.key)), nm = esc(d.n);
-      if (n < 5) return; /* a three-film filmography is nothing to brag about */
+      if (n < 3) return; /* "every film" needs a long filmography to impress, "all but one" works at any size */
       const ctx = { t: 'Films by ' + d.n, g: split(films) };
       if (!miss.length && n >= 7) add(10 + n / 5, 'trophy', `You've seen <b>every</b> ${nm} film. All ${n} of them.`, 'dir', ctx);
-      else if (miss.length === 1 && n >= 6) add(9 + n / 5, 'flag', `You've seen all but one ${nm} film. The missing one: <b>${esc(shortT(miss[0].t))}</b>.`, 'dir', ctx);
+      else if (miss.length === 1) add(9 + n / 5, 'flag', `You've seen all but one ${nm} film. The missing one: <b>${esc(shortT(miss[0].t))}</b>.`, 'dir', ctx);
       else if (miss.length && s.length >= 4 && s.length / n >= .5) add(5 + s.length / n, 'clap', `You've seen <b>${s.length} of ${n}</b> films by ${nm}.`, 'dir', ctx);
     } catch (e) {}
   }));
@@ -2577,10 +2577,10 @@ async function computeFacts() {
   await Promise.all(Object.values(cols).slice(0, 12).map(async c => {
     const parts = await colParts(c); if (parts.length < 2) return;
     const miss = parts.filter(p => !S.seen.includes(p.key)), nm = esc(colName(c));
-    /* finishing a trilogy, or even all eight Harry Potters, isn't a feat. Only the really long runs count */
+    /* finishing a trilogy, or even all eight Harry Potters, isn't a feat. Only the really long runs count. One off is worth saying at any length: people often don't know a trilogy exists */
     const ctx = { t: colName(c), g: split(parts) };
     if (!miss.length && parts.length >= 10) add(6 + parts.length / 2, 'trophy', `You've finished the whole <b>${nm}</b> series. All ${parts.length} films.`, 'col', ctx);
-    else if (miss.length === 1 && parts.length >= 7) add(8, 'flag', `One film off finishing ${nm}: <b>${esc(shortT(miss[0].t))}</b>.`, 'col', ctx);
+    else if (miss.length === 1 && parts.length >= 3) add(8, 'flag', `One film off finishing ${nm}: <b>${esc(shortT(miss[0].t))}</b>.`, 'col', ctx);
   }));
   /* years, age, languages, ratings */
   const yc = {}; seen.forEach(it => { if (it.y) yc[it.y] = (yc[it.y] || 0) + 1; });
