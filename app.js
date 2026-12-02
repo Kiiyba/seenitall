@@ -2,7 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
-const VER = 30;
+const VER = 31;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -1506,7 +1506,7 @@ async function plPage(id) {
   }
   PLV = { p, own, saved: !!saved };
   p.it.forEach(x => { if (!ITEMS[x.key]) ITEMS[x.key] = Object.assign({}, x); });
-  const items = p.it.filter(x => kindOk(x)), meta = plMeta(p, own);
+  const items = p.it, meta = plMeta(p, own);
   view.innerHTML = `<div class="pad ypage plhead"><a class="yback" href="#watch">${I.l}Watchlist</a>
     <div class="plcov"><span class="lfan big" id="plcov">${plCover(p.it) || `<i>${PLI}</i>`}</span></div>
     ${own ? `<input class="plt" id="plt" value="${esc(p.t)}" maxlength="80" aria-label="Playlist name"><textarea class="pld" id="pld" rows="1" maxlength="500" placeholder="Add a description">${esc(p.d || '')}</textarea>` : `<h1 class="ttl plt2">${esc(p.t)}</h1>${p.d ? `<p class="pld2">${esc(p.d)}</p>` : ''}`}
@@ -1532,8 +1532,8 @@ async function plSearch(v) {
   const el = $('#pal'); if (!el || !PLV) return; const my = ++plq, q = v.trim();
   if (!q) { el.innerHTML = ''; return; }
   try {
-    const r = await api(S.kind === 'm' ? '/search/movie' : S.kind === 't' ? '/search/tv' : '/search/multi', { query: q }); if (my !== plq) return;
-    const list = r.results.map(x => mk(x, S.kind || null)).filter(Boolean).slice(0, 8);
+    const [a, b] = await Promise.all([api('/search/multi', { query: q }), api('/search/multi', { query: q, page: 2 }).catch(() => ({ results: [] }))]); if (my !== plq) return;
+    const seen = new Set(), list = [...a.results, ...b.results].map(x => mk(x)).filter(it => it && !seen.has(it.key) && seen.add(it.key)).map(it => { const t = norm(it.t), n = norm(q); return [it, (t === n ? 2 : t.startsWith(n) ? 1 : 0) * 1e9 + (it.vc || 0)]; }).sort((x, y) => y[1] - x[1]).slice(0, 15).map(x => x[0]);
     el.innerHTML = list.map(it => { const inn = PLV.p.it.some(x => x.key === it.key); return `<div class="qr"><button class="tx" data-open="${esc(it.key)}" style="text-align:left"><b>${esc(it.t)}</b><span>${esc(it.y || '')}${it.k === 't' ? ' · TV' : ''}</span></button><button class="ib" data-pladd="${esc(it.key)}" aria-pressed="${inn}" aria-label="Add ${esc(it.t)}">${inn ? I.check : I.plus}</button></div>`; }).join('') || '<p class="meta" style="margin-top:10px">No matches.</p>';
   } catch (e) { if (my === plq) el.innerHTML = errBox(e); }
 }
@@ -1569,7 +1569,7 @@ function plSheet(key) {
 }
 function plQueueAll(p) {
   let n = 0;
-  p.it.forEach(x => { if (!kindOk(x) || S.seen.includes(x.key) || S.nope.includes(x.key)) return; if (!ITEMS[x.key]) ITEMS[x.key] = Object.assign({}, x); if (!S.watch.includes(x.key)) toggle('watch', x.key); if (!S.queue.includes(x.key)) { S.queue.push(x.key); n++; } });
+  p.it.forEach(x => { if (S.seen.includes(x.key) || S.nope.includes(x.key)) return; if (!ITEMS[x.key]) ITEMS[x.key] = Object.assign({}, x); if (!S.watch.includes(x.key)) toggle('watch', x.key); if (!S.queue.includes(x.key)) { S.queue.push(x.key); n++; } });
   save(); flash(n ? `Added ${n} to your queue, in order` : 'Everything here is already queued or seen');
 }
 function plShareSheet(p) {
@@ -2568,7 +2568,7 @@ document.addEventListener('click', e => {
   if (ds.plsave !== undefined) { const p = PLV && PLV.p; if (!p) return; if (plSavedOf(p.id)) { S.plSaved = S.plSaved.filter(x => x.id !== p.id); flash('Removed from your playlists'); } else { S.plSaved = [{ id: p.id, t: p.t, n: p.n || '', it: p.it, u: Date.now() }, ...(S.plSaved || [])]; flash('Saved to your playlists'); } save(); return route(true); }
   if (ds.plcopy !== undefined) { const p = PLV && PLV.p; if (!p) return; const c = plCreate(p.t, p.it); c.d = p.d || ''; save(); flash('Copied. This one is yours to change'); location.hash = 'pl/' + c.id; return; }
   if (ds.plrm) { const p = PLV && PLV.own && PLV.p; if (!p) return; const row = t.closest('.plr'); plRemove(p, ds.plrm); if (row) { row.style.transition = 'opacity .3s ease, transform .4s cubic-bezier(.22,.9,.24,1)'; row.style.opacity = '0'; row.style.transform = 'translateX(-30px)'; setTimeout(() => { row.remove(); renumber(); }, 320); } return; }
-  if (ds.pladd) { const p = PLV && PLV.own && PLV.p, it = ITEMS[ds.pladd]; if (!p || !it) return; if (p.it.some(x => x.key === it.key)) plRemove(p, it.key); else plAdd(p, it); const on = p.it.some(x => x.key === it.key); t.setAttribute('aria-pressed', String(on)); t.innerHTML = on ? I.check : I.plus; const l = $('#pll'); if (l) { l.innerHTML = p.it.filter(kindOk).map((x, i) => plRow(x, i, true)).join(''); } plHeadSync(); return; }
+  if (ds.pladd) { const p = PLV && PLV.own && PLV.p, it = ITEMS[ds.pladd]; if (!p || !it) return; if (p.it.some(x => x.key === it.key)) plRemove(p, it.key); else plAdd(p, it); const on = p.it.some(x => x.key === it.key); t.setAttribute('aria-pressed', String(on)); t.innerHTML = on ? I.check : I.plus; const l = $('#pll'); if (l) { l.innerHTML = p.it.map((x, i) => plRow(x, i, true)).join(''); } plHeadSync(); return; }
   if (ds.google !== undefined) return googleIn();
   if (ds.syncnow !== undefined) return syncNow(false);
   if (ds.vis) return setVisibility(ds.vis);
