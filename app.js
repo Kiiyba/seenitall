@@ -2,7 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
-const VER = 33;
+const VER = 34;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -482,9 +482,9 @@ async function results(append) {
     if (D.cat) { cur = CUR.filter(SHM[D.cat][3]).sort((a, b) => curScore(b) - curScore(a)); items = cur.map(curItem); Ddone = true; }
     else if (D.fr) { items = await frItems(FRM[D.fr]); Ddone = true; }
     else if (q) {
-      const path = S.kind === 'm' ? '/search/movie' : S.kind === 't' ? '/search/tv' : '/search/multi';
-      const r = await api(path, { query: q, page: D.page, include_adult: false });
-      items = r.results.map(x => mk(x, S.kind || null)).filter(Boolean); Ddone = D.page >= (r.total_pages || 1);
+      /* a search by name always covers films and series, whatever the Films/Series switch says */
+      const r = await api('/search/multi', { query: q, page: D.page, include_adult: false });
+      items = r.results.map(x => mk(x)).filter(Boolean); Ddone = D.page >= (r.total_pages || 1);
     } else {
       const m = { sort_by: D.sort };
       if (D.sort === 'vote_average.desc') m['vote_count.gte'] = 300;
@@ -503,7 +503,7 @@ async function results(append) {
     if (cur) items = items.filter(it => kindOk(it));
     const fresh = items.filter(it => it && !Dres.some(x => x.key === it.key));
     Dres = Dres.concat(fresh);
-    const shown = Dres.filter(it => kindOk(it) && !(S.hide && isSeen(it)) && (q || !isNope(it))), hidden = Dres.length - shown.length;
+    const shown = q ? Dres.slice() : Dres.filter(it => kindOk(it) && !(S.hide && isSeen(it)) && !isNope(it)), hidden = Dres.length - shown.length;
     const active = q || groups().some(g => D[g[0]]);
     const sum = fSummary();
     res.innerHTML = `<div class="cnt"><span>${sum ? esc(sum) + ' · ' : ''}${shown.length}${Ddone ? '' : '+'} title${shown.length === 1 ? '' : 's'}${hidden ? ` · ${hidden} hidden` : ''}</span><span>${hidden ? '<button class="lnk" data-showseen>Show seen</button> ' : ''}${active ? '<button class="lnk" data-clear>Clear</button>' : ''}</span></div>` +
@@ -537,7 +537,7 @@ async function qaList(v) {
   const el = $('#qal'); if (!el) return; const my = ++qaq, q = v.trim();
   let list = [];
   try {
-    if (q) { const r = await api(S.kind === 'm' ? '/search/movie' : S.kind === 't' ? '/search/tv' : '/search/multi', { query: q }); list = r.results.map(x => mk(x, S.kind || null)).filter(Boolean).slice(0, 10); }
+    if (q) { const r = await api('/search/multi', { query: q }); list = r.results.map(x => mk(x)).filter(Boolean).slice(0, 10); }
     else list = visible(await Promise.all(CUR.filter(has('bucket')).slice(0, 14).map(c => resolveCur(c).catch(() => null)))).filter(Boolean).slice(0, 6);
   } catch (e) { if (my === qaq) el.innerHTML = errBox(e); return; }
   if (my !== qaq) return;
