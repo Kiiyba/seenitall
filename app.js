@@ -2,7 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
-const VER = 34;
+const VER = 35;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -1646,11 +1646,29 @@ async function communityRow() {
     sec.hidden = false; fitText(sec);
   } catch (e) {}
 }
-const homeSwitch = () => `<div class="pad hswp"><div class="hsw" role="tablist" aria-label="Home">${[['fy', 'For you'], ['pl', 'Playlists']].map(([v, l]) => `<button role="tab" data-htab="${v}" aria-selected="${(S.homeTab || 'fy') === v}">${l}</button>`).join('')}</div></div>`;
-function switchHome(v) {
-  if ((S.homeTab || 'fy') === v) return; S.homeTab = v; saveQuiet();
-  view.classList.add('hfade');
-  setTimeout(() => { window.scrollTo(0, 0); route(true); requestAnimationFrame(() => view.classList.remove('hfade')); }, 220);
+let HSW_FROM = null, HSLIDE = 0;
+const homeSwitch = () => `<div class="pad hswp"><div class="hsw" id="hsw" role="tablist" aria-label="Home" data-on="${HSW_FROM || S.homeTab || 'fy'}">${[['fy', 'For you'], ['pl', 'Playlists']].map(([v, l]) => `<button role="tab" data-htab="${v}" aria-selected="${(S.homeTab || 'fy') === v}">${l}</button>`).join('')}</div></div>`;
+/* the switch's thumb slides across, and the whole page slides with it: out one side, in from the other */
+async function switchHome(v) {
+  const from = S.homeTab || 'fy'; if (from === v || HSLIDE) return; HSLIDE = 1;
+  const dir = v === 'pl' ? 1 : -1, e = 'cubic-bezier(.5,0,.2,1)'; /* gentle start, soft landing: a real slide rather than a snap */
+  const sw = $('#hsw'); if (sw) sw.dataset.on = v;
+  window.scrollTo(0, 0);
+  const old = document.createElement('div'); old.className = 'hslide'; old.innerHTML = view.innerHTML; old.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+  const sw0 = old.querySelector('.hswp'); if (sw0) sw0.style.visibility = 'hidden';
+  S.homeTab = v; saveQuiet(); HSW_FROM = from;
+  await route(true);
+  const nsw = $('#hsw'); HSW_FROM = null; if (nsw) { void nsw.offsetWidth; nsw.dataset.on = v; }
+  document.body.appendChild(old);
+  const top = view.getBoundingClientRect().top;
+  old.style.top = top + 'px';
+  const panes = [...view.children].filter(n => !n.classList.contains('hswp'));
+  panes.forEach(n => { n.style.transition = 'none'; n.style.transform = `translateX(${dir * 100}%)`; });
+  old.style.transform = 'translateX(0)';
+  void view.offsetWidth; void old.offsetWidth; /* commit the start positions, then let both glide */
+  panes.forEach(n => { n.style.transition = `transform .55s ${e}`; n.style.transform = ''; });
+  old.style.transition = `transform .55s ${e}, opacity .55s ease`; old.style.transform = `translateX(${-dir * 100}%)`; old.style.opacity = '.4';
+  setTimeout(() => { old.remove(); panes.forEach(n => { n.style.transition = ''; n.style.transform = ''; }); HSLIDE = 0; }, 600);
 }
 
 /* ---------- Account and sync (Supabase) ----------
@@ -1858,7 +1876,7 @@ function you(sub) {
   const p = YSUB;
   if (!p) {
     view.innerHTML = `<div class="pad yhub"><h1 class="ttl">You</h1>
-    <div class="pcard"><p class="pline">${esc((tasteSummary() || [profileLine()]).slice(0, 2).join(' '))}</p><div class="pstats"><span><b>${S.seen.length}</b>seen</span><span><b>${S.loved.length}</b>loved</span><span><b>${S.watch.length}</b>to watch</span></div></div>
+    <div class="pcard">${tilesHTMLs(tasteTiles(), true) || `<p class="pline">${esc(profileLine())}</p>`}<div class="pstats"><span><b>${S.seen.length}</b>seen</span><span><b>${S.loved.length}</b>loved</span><span><b>${S.watch.length}</b>to watch</span></div></div>
     </div><section class="sh ylists"><div class="shh"><div><h2>Your lists</h2></div></div><div class="row ltiles" tabindex="0">${[['watch', 'Watchlist', '#watch'], ['loved', 'Loved', '#list/loved'], ['seen', 'Seen', '#list/seen'], ['nope', 'Hidden', '#list/nope']].map(([k, n, href]) => {
       const ks = S[k].slice(-3).reverse().filter(key => (S.items[key] || {}).p), pos = ['c', 'r', 'l'];
       const imgs = ks.map((key, i) => `<img class="f${pos[i]}" src="${IMG}${Q().thumb}${esc(S.items[key].p)}" alt="" loading="lazy">`).reverse().join('');
@@ -1884,11 +1902,12 @@ function you(sub) {
     const gs = allGenres().sort((a, b) => (aff[b.id] || 0) - (aff[a.id] || 0) || a.n.localeCompare(b.n));
     const gv = id => S.gpref[id] || 0;
     const pass = Object.entries(aversion()).filter(e => e[1] >= .3 && GNAME[e[0]]).sort((a, b) => b[1] - a[1]);
-    const sum = tasteSummary(), th = topThemes(1, 14), kp = Object.keys(S.kpref).filter(k => S.kpref[k]).map(Number), passK = topThemes(-1, 8);
+    const th = topThemes(1, 14), kp = Object.keys(S.kpref).filter(k => S.kpref[k]).map(Number), passK = topThemes(-1, 8);
     const thT = [...new Map([...th.map(t => [t.id, t]), ...kp.filter(id => KWN[id]).map(id => [id, { id, n: KWN[id] }])]).values()];
     const kv = id => S.kpref[id] || 0;
     view.innerHTML = yhead('Taste', 'Shapes Picks, your top 10 and Home') +
-      `<div class="pad"><div class="pcard tcard"><span class="eyb">Your taste, as we see it</span>${sum ? sum.map(x => `<p class="pline">${esc(x)}</p>`).join('') : '<p class="pline">Love, watch and save a few more things and a picture of your taste builds up here.</p>'}<p class="meta" id="learnp">${learnBusy ? `Reading ${LEARN.done} of ${LEARN.all} titles` : `Learned from ${profile().n} titles, plus how you swipe`}</p></div></div>` +
+      `<div class="pad">${tilesHTMLs(tasteTiles()) || '<div class="pcard"><p class="pline">Love, watch and save a few more things and a picture of your taste builds up here.</p></div>'}<p class="meta tlearn" id="learnp">${learnBusy ? `Reading ${LEARN.done} of ${LEARN.all} titles` : `Learned from ${profile().n} titles, plus how you swipe`}</p></div>` +
+      `<section class="sh ysh">${head('', 'Fun facts', 'Oddly specific things about what you watch', '')}<div class="pad"><div class="facts" id="facts"><div class="ff sk2w"></div><div class="ff sk2w"></div><div class="ff sk2w"></div></div></div></section>` +
       (thT.length ? tileSection('tt-k', 'Themes you love', 'Tap for more of it, twice for never', thT.map(t => ({ id: 'k' + t.id, n: t.n.charAt(0).toUpperCase() + t.n.slice(1), img: () => kwDisc(t.id), a: `data-kp="${t.id}"`, c: kv(t.id) > 0 ? 'on' : kv(t.id) < 0 ? 'never' : '', bd: kv(t.id) > 0 ? I.heart : kv(t.id) < 0 ? I.x : '' })), 'ysh') : '') +
       tileSection('tt-g', 'Genres', 'Tap for more of it, twice for never', gs.map(g => ({ id: 'g' + g.id, n: g.n, img: () => genreDisc(g.id), a: `data-gp="${g.id}"`, c: gv(g.id) > 0 ? 'on' : gv(g.id) < 0 ? 'never' : '', bd: gv(g.id) > 0 ? I.heart : gv(g.id) < 0 ? I.x : '' })), 'ysh') +
       (pass.length || passK.length ? tileSection('tt-p', 'What you pass on', 'Learned from what you hide and skip', [...pass.map(([g, v]) => ({ id: 'g' + g, n: GNAME[g], img: () => genreDisc(+g), a: 'data-noop', c: 'pass', m: Math.min(1, v) })), ...passK.map(t => ({ id: 'k' + t.id, n: t.n.charAt(0).toUpperCase() + t.n.slice(1), img: () => kwDisc(t.id), a: 'data-noop', c: 'pass', m: Math.min(1, t.v / ((passK[0] || t).v || 1)) }))], 'ysh') : '') +
@@ -1896,7 +1915,7 @@ function you(sub) {
       tileSection('tt-e', 'Eras', 'Decades you love', ERAS.map(y => ({ id: 'd' + y, n: 'The ' + y + 's', img: () => disc({ sort_by: 'vote_count.desc', 'primary_release_date.gte': y + '-01-01', 'primary_release_date.lte': (y + 9) + '-12-31' }, 1, undefined, true), a: `data-era="${y}"`, c: S.eras.includes(y) ? 'on' : '', bd: S.eras.includes(y) ? I.check : '' })), 'ysh') +
       ysec('Film length', '', `<div class="seg">${[['', 'Any'], ['s', 'Short'], ['m', 'Standard'], ['l', 'Long']].map(([v, l]) => `<button data-len="${v}" aria-pressed="${S.len === v}">${l}</button>`).join('')}</div>`) +
       ysec('Subtitles', '', `<div class="seg">${[['1', 'Fine by me'], ['0', 'English only']].map(([v, l]) => `<button data-subs="${v}" aria-pressed="${String(+S.subs) === v}">${l}</button>`).join('')}</div>`) + '<div style="height:30px"></div>';
-    arm(view);
+    arm(view); fillFacts();
   } else if (p === 'stream') {
     view.innerHTML = yhead('Where you watch', 'Picks lean towards what you can watch tonight') +
       ysec('Region', '', regionSel('reg')) +
@@ -2453,6 +2472,134 @@ function tasteSummary() {
   const pg = Object.entries(aversion()).filter(e => e[1] >= .3 && GNAME[e[0]]).slice(0, 2).map(e => GNAME[e[0]].toLowerCase());
   if (pass.length || pg.length) out.push(`You tend to pass on ${andList([...pg, ...pass].slice(0, 3))}.`);
   return out;
+}
+
+/* ---------- Taste at a glance: four icon tiles and some fun facts ---------- */
+const svgI = d => `<svg class="i" viewBox="0 0 24 24">${d}</svg>`;
+const TI = {
+  smile: '<circle cx="12" cy="12" r="9"/><path d="M8 14q4 4 8 0M9 9.5h.01M15 9.5h.01"/>',
+  mask: '<path d="M5 4h14v6a7 7 0 0 1-14 0z"/><path d="M9 9h.01M15 9h.01M9 15q3-2 6 0"/>',
+  boom: '<path d="M12 2l2 6 6-2-4 5 5 4h-6l-1 7-3-6-5 3 2-6-5-3 6-1z"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+  palette: '<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.5-4-8-9-8z"/><path d="M7.5 11h.01M10 7h.01M15 7.5h.01"/>',
+  blade: '<path d="M14 4l6 6-9 9H5v-6z"/><path d="M9 15l2 2"/>',
+  camera: '<rect x="3" y="7" width="13" height="11" rx="2"/><path d="M16 11l5-3v9l-5-3"/>',
+  house: '<path d="M3 11l9-7 9 7v9H3z"/><path d="M10 20v-5h4v5"/>',
+  wand: '<path d="M4 20L16 8"/><path d="M15 3l1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/>',
+  columns: '<path d="M4 20h16M6 17V9M10 17V9M14 17V9M18 17V9M3 9l9-5 9 5z"/>',
+  ghost: '<path d="M6 20V11a6 6 0 0 1 12 0v9l-2-2-2 2-2-2-2 2-2-2z"/><path d="M10 11h.01M14 11h.01"/>',
+  note: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+  lens: '<circle cx="10" cy="10" r="6"/><path d="M14.5 14.5L20 20"/>',
+  heart: '<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 3c0 5.4-7.5 10-7.5 10z"/>',
+  rocket: '<path d="M12 2c4 3 5 8 3 13H9C7 10 8 5 12 2z"/><path d="M9 15l-3 4M15 15l3 4M12 9h.01"/>',
+  eye: '<path d="M2 12q10-10 20 0q-10 10-20 0z"/><circle cx="12" cy="12" r="3"/>',
+  shield: '<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/>',
+  cactus: '<path d="M10 21V5a2 2 0 0 1 4 0v16M10 12H7a2 2 0 0 1-2-2V8M14 10h3a2 2 0 0 0 2-2V6M7 21h10"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
+  moon: '<path d="M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10z"/>',
+  bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  spiral: '<path d="M12 12a1 1 0 1 1 1-1 3 3 0 1 1-3-3 5 5 0 1 1-5 5 7 7 0 1 1 7 7"/>',
+  star: '<path d="M12 3l2.5 6 6.5.5-5 4 1.5 6.5L12 17l-5.5 3 1.5-6.5-5-4 6.5-.5z"/>',
+  drop: '<path d="M12 3s7 7 7 12a7 7 0 0 1-14 0c0-5 7-12 7-12z"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  clap: '<path d="M4 10h16v10H4z"/><path d="M4 10l2-5h14l-2 5M9 5l-2 5M14 5l-2 5"/>',
+  tv: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 21h8M9 2l3 4 3-4"/>',
+  gem: '<path d="M6 3h12l3 6-9 12L3 9z"/><path d="M3 9h18M12 21L9 9l3-6 3 6z"/>',
+  seed: '<path d="M12 21v-9"/><path d="M12 12c0-4 3-7 8-7 0 5-3 7-8 7zM12 14c0-3-2-5-7-5 0 4 2 5 7 5z"/>',
+  bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.6 0l3-3a4 4 0 0 0-5.6-5.6l-1 1M14 10a4 4 0 0 0-5.6 0l-3 3a4 4 0 0 0 5.6 5.6l1-1"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  flag: '<path d="M5 21V4h11l-2 4 2 4H5"/>',
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M10 17h4"/>'
+};
+const GICON = { 35: 'smile', 18: 'mask', 28: 'boom', 12: 'compass', 16: 'palette', 80: 'blade', 99: 'camera', 10751: 'house', 14: 'wand', 36: 'columns', 27: 'ghost', 10402: 'note', 9648: 'lens', 10749: 'heart', 878: 'rocket', 53: 'eye', 10752: 'shield', 37: 'cactus', 10759: 'boom', 10765: 'rocket', 10768: 'shield', 10762: 'house', 10764: 'camera', 10767: 'camera', 10766: 'mask', 10763: 'camera' };
+const VICON = { 'feel-good': 'sun', funny: 'smile', dark: 'moon', thrilling: 'bolt', 'mind-bending': 'spiral', fantastical: 'star', moving: 'drop' };
+function tasteTiles() {
+  const src = tasteSources().filter(s => s.w > 0); if (src.length < 4) return null;
+  const tot = src.reduce((a, s) => a + s.w, 0), R = it => MAP[featKey(it)] || null;
+  const kws = it => { const r = R(it); return r ? r.k.map(k => k[1]).join('|') : ''; };
+  const share = test => src.filter(s => test(s.it)).reduce((a, s) => a + s.w, 0) / tot;
+  const known = src.filter(s => R(s.it)), ktot = known.reduce((a, s) => a + s.w, 0) || 1, kshare = test => known.filter(s => test(R(s.it), s.it)).reduce((a, s) => a + s.w, 0) / ktot;
+  const g = {}; src.forEach(({ it, w }) => (it.g || []).forEach(x => { if (GNAME[x] && x !== 16) g[x] = (g[x] || 0) + w; }));
+  const gs = Object.entries(g).map(([id, w]) => { const sh = w / tot; return { id: +id, s: sh * Math.sqrt(sh / (GBASE[id] || .1)) }; }).sort((a, b) => b.s - a.s);
+  const vs = VIBES.map(v => { const m = it => (v[2].length && (it.g || []).some(x => v[2].includes(x))) || v[3].test(kws(it)), sh = share(m); return { n: v[0], sh, lift: sh / v[1] }; }).filter(v => v.sh >= .2 && v.lift >= 1.05).sort((a, b) => b.sh * Math.sqrt(b.lift) - a.sh * Math.sqrt(a.lift));
+  const dc = {}; src.forEach(({ it, w }) => { const y = +it.y; if (y) { const d = Math.floor(y / 10) * 10; dc[d] = (dc[d] || 0) + w; } });
+  const era = Object.entries(dc).sort((a, b) => b[1] - a[1])[0];
+  const style = [
+    ['Animation', 'palette', share(it => (it.g || []).includes(16)), .35],
+    ['World cinema', 'globe', kshare(r => r.l && r.l !== 'en'), .3],
+    ['Blockbusters', 'gem', kshare(r => r.b === 'big'), .45],
+    ['Indie', 'seed', kshare(r => r.b === 'low'), .3],
+    ['Franchises', 'link', kshare(r => r.c), .5],
+    ['Originals', 'bulb', known.length >= 4 ? 1 - kshare(r => r.c) : 0, .78]
+  ].map(([n, ic, sh, base]) => ({ n, ic, s: sh / base })).sort((a, b) => b.s - a.s)[0];
+  const tv = share(it => it.k === 't');
+  const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+  return [
+    gs[0] && { l: 'Top genre', v: GNAME[gs[0].id].replace(' & ', ' and '), ic: GICON[gs[0].id] || 'clap' },
+    { l: 'Mood', v: vs[0] ? cap(vs[0].n) : 'A bit of everything', ic: vs[0] ? VICON[vs[0].n] : 'star' },
+    era && { l: 'Era', v: 'The ' + era[0] + 's', vs: era[0] + 's', ic: 'cal' },
+    style && style.s >= 1 ? { l: 'Style', v: style.n, ic: style.ic } : { l: 'Mostly', v: tv > .6 ? 'Series' : tv < .3 ? 'Films' : 'Films and series', ic: tv > .6 ? 'tv' : 'clap' }
+  ].filter(Boolean);
+}
+const tilesHTMLs = (t, small) => t ? `<div class="tg${small ? ' sm' : ''}">${t.map((x, i) => `<div class="tgi" style="animation-delay:${i * 60}ms"><span class="tgic">${svgI(TI[x.ic] || TI.star)}</span><small>${esc(x.l)}</small><b>${esc(small && x.vs || x.v)}</b></div>`).join('')}</div>` : '';
+/* fun facts: oddly specific things found in what you've seen */
+let FF = { v: '', p: null };
+function funFacts() { const v = ver + ':' + featV; if (FF.v === v && FF.p) return FF.p; FF = { v, p: computeFacts() }; return FF.p; }
+async function computeFacts() {
+  const seen = S.seen.map(k => ITEMS[k] || S.items[k]).filter(Boolean), movies = seen.filter(it => it.k === 'm'), out = [];
+  if (seen.length < 5) return out;
+  const add = (score, ic, html, kind) => out.push({ score, ic, html, kind });
+  /* who made and starred in what you've seen */
+  const dirs = {}, cast = {};
+  await Promise.all(movies.slice(-90).map(async it => { try { const c = await filmCrew('m', it.id, it.key); c.d.forEach(([id, n]) => { (dirs[id] = dirs[id] || { id, n, c: 0 }).c++; }); c.c.forEach(([id, n]) => { (cast[id] = cast[id] || { id, n, c: 0 }).c++; }); } catch (e) {} }));
+  const topD = Object.values(dirs).filter(d => d.c >= 2).sort((a, b) => b.c - a.c).slice(0, 4);
+  await Promise.all(topD.map(async d => {
+    try {
+      const films = (await personCredits(d.id, 'Directing')).filter(x => x.k === 'm' && x.y && x.y <= today.slice(0, 4) && (x.vc || 0) >= 80);
+      const n = films.length, s = films.filter(x => S.seen.includes(x.key)), miss = films.filter(x => !S.seen.includes(x.key)), nm = esc(d.n);
+      if (n < 3) return;
+      if (!miss.length) add(10 + n / 5, 'trophy', `You've seen <b>every</b> ${nm} film. All ${n} of them.`, 'dir');
+      else if (miss.length === 1) add(9 + n / 5, 'flag', `You've seen all but one ${nm} film. The missing one: <b>${esc(shortT(miss[0].t))}</b>.`, 'dir');
+      else if (s.length / n >= .5) add(5 + s.length / n, 'clap', `You've seen <b>${s.length} of ${n}</b> films by ${nm}.`, 'dir');
+    } catch (e) {}
+  }));
+  const ta = Object.values(cast).sort((a, b) => b.c - a.c)[0];
+  if (ta && ta.c >= 3) add(4 + ta.c / 2, 'user', `<b>${esc(ta.n)}</b> is in ${ta.c} films you've seen. More than anyone else.`, 'cast');
+  /* series you've finished or nearly finished */
+  for (const it of movies.slice(-60)) { const c = MAP['col:' + it.key]; if (c === undefined) { colOf(it).catch(() => {}); } }
+  const cols = {}; movies.forEach(it => { const c = MAP['col:' + it.key]; if (c && c.id) cols[c.id] = c; });
+  await Promise.all(Object.values(cols).slice(0, 12).map(async c => {
+    const parts = await colParts(c); if (parts.length < 2) return;
+    const miss = parts.filter(p => !S.seen.includes(p.key)), nm = esc(colName(c));
+    if (!miss.length) add(6 + parts.length / 2, 'trophy', `You've finished the whole <b>${nm}</b> series.`, 'col');
+    else if (miss.length === 1 && parts.length >= 3) add(8, 'flag', `One film off finishing ${nm}: <b>${esc(shortT(miss[0].t))}</b>.`, 'col');
+  }));
+  /* years, age, languages, ratings */
+  const yc = {}; seen.forEach(it => { if (it.y) yc[it.y] = (yc[it.y] || 0) + 1; });
+  const fy = Object.entries(yc).sort((a, b) => b[1] - a[1])[0];
+  if (fy && fy[1] >= 4) add(3 + fy[1] / 3, 'cal', `<b>${fy[0]}</b> is your year. You've seen ${fy[1]} things from it.`, 'year');
+  const old = seen.filter(it => +it.y).sort((a, b) => +a.y - +b.y)[0];
+  if (old && +old.y < 1975) add(3 + (1975 - +old.y) / 15, 'clock', `The oldest thing you've seen is <b>${esc(shortT(old.t))}</b>, from ${old.y}.`, 'old');
+  const langs = new Set(seen.map(it => (MAP[featKey(it)] || {}).l || it.lg).filter(Boolean));
+  if (langs.size >= 4) add(3 + langs.size / 3, 'globe', `You've watched things in <b>${langs.size} languages</b>.`, 'lang');
+  const mins = seen.map(it => MAP['rt:' + it.key]).filter(x => x != null);
+  if (mins.length >= seen.length * .6 && mins.length >= 10) { const h = Math.round(mins.reduce((a, b) => a + b, 0) * seen.length / mins.length / 60); add(4, 'clock', `About <b>${h.toLocaleString()} hours</b> of watching. That's ${Math.round(h / 24)} days straight.`, 'hours'); }
+  const gems = seen.filter(it => it.vc && it.vc < 500);
+  if (gems.length >= 3) add(3 + gems.length / 4, 'gem', `<b>${gems.length}</b> things you've seen have under 500 votes on TMDB. Proper deep cuts.`, 'gems');
+  const brave = S.loved.map(k => ITEMS[k] || S.items[k]).filter(it => it && it.r && it.r < 6.2).sort((a, b) => a.r - b.r)[0];
+  if (brave) add(5, 'heart', `You loved <b>${esc(shortT(brave.t))}</b>, rated just ${brave.r.toFixed(1)} on TMDB. A brave call.`, 'brave');
+  const lv = S.loved.map(k => ITEMS[k] || S.items[k]).filter(it => it && it.r);
+  if (lv.length >= 5) { const a = lv.reduce((s, it) => s + it.r, 0) / lv.length; if (a >= 7.6) add(3.5, 'star', `What you love averages <b>${a.toFixed(1)}</b> on TMDB. The critics agree with you.`, 'avg'); }
+  const used = {}, pick = [];
+  out.sort((a, b) => b.score - a.score).forEach(f => { if ((used[f.kind] || 0) < (f.kind === 'dir' || f.kind === 'col' ? 2 : 1) && pick.length < 5) { used[f.kind] = (used[f.kind] || 0) + 1; pick.push(f); } });
+  return pick;
+}
+function fillFacts() {
+  const el = $('#facts'); if (!el) return;
+  funFacts().then(f => { if (!el.isConnected) return; el.innerHTML = f.length ? f.map((x, i) => `<div class="ff" style="animation-delay:${i * 70}ms"><span class="tgic">${svgI(TI[x.ic] || TI.star)}</span><p>${x.html}</p></div>`).join('') : '<p class="meta">Mark a few more things as seen and some fun facts will turn up here.</p>'; }).catch(() => { el.innerHTML = ''; });
 }
 
 /* ---------- Behaviour signals from Picks ----------

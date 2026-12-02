@@ -535,15 +535,35 @@ body.pdz .view .cd,body.pdz .view .cd img{user-select:none;-webkit-user-select:n
 .lsgrid{animation:rise2 .4s cubic-bezier(.22,.9,.24,1)}
 .lsh{font-size:14px;color:var(--mute);font-weight:600;margin:26px 0 4px}
 /* Home switch */
-.hswp{margin-top:14px}
-.hsw{display:inline-flex;gap:20px}
-.hsw button{position:relative;padding:4px 0 8px;font:800 24px/1 'Big Shoulders Display',Impact,sans-serif;letter-spacing:.01em;color:var(--mute);transition:color .4s ease}
-.hsw button::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;border-radius:2px;background:var(--acc);transform:scaleX(0);transform-origin:left;transition:transform .5s cubic-bezier(.22,.9,.24,1)}
-.hsw button[aria-selected=true]{color:var(--ink)}
-.hsw button[aria-selected=true]::after{transform:scaleX(1)}
-.view{transition:opacity .22s ease}
-.view.hfade{opacity:0}
+.hswp{margin-top:12px}
+.hsw{position:relative;display:inline-grid;grid-template-columns:1fr 1fr;padding:3px;border-radius:19px;background:var(--card);box-shadow:inset 0 1px 3px rgba(0,0,0,.1)}
+.hsw::before{content:"";position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:16px;background:var(--acc);box-shadow:0 4px 12px -4px rgba(0,0,0,.4);transition:transform .55s cubic-bezier(.22,.9,.24,1)}
+.hsw[data-on=pl]::before{transform:translateX(100%)}
+.hsw button{position:relative;z-index:1;min-height:32px;padding:0 16px;font-size:13.5px;font-weight:700;color:var(--mute);transition:color .45s ease;white-space:nowrap}
+.hsw[data-on=fy] button[data-htab=fy],.hsw[data-on=pl] button[data-htab=pl]{color:var(--onAcc,#fff)}
+.view{overflow-x:clip}
+.hslide{position:absolute;left:0;right:0;z-index:5;pointer-events:none;max-width:1400px;margin:0 auto;will-change:transform}
 .lfan.pop img{animation:rise2 .5s cubic-bezier(.22,.9,.24,1) both}
+/* taste tiles and fun facts */
+.tg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px}
+.tgi{display:flex;flex-direction:column;gap:3px;padding:16px;border-radius:20px;background:var(--card);box-shadow:0 10px 24px -16px rgba(0,0,0,.5);animation:rise2 .55s cubic-bezier(.22,.9,.24,1) both}
+.tgic{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:var(--bg);color:var(--acc);margin-bottom:8px;flex:none}
+.tgic svg{width:24px;height:24px}
+.tgi small{font-size:12px;color:var(--mute)}
+.tgi b{font:800 22px/1.05 'Big Shoulders Display',Impact,sans-serif}
+.tg.sm{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 16px}
+.tg.sm .tgi{padding:10px 6px;align-items:center;text-align:center;box-shadow:none;background:var(--bg)}
+.tg.sm .tgic{width:34px;height:34px;margin-bottom:4px;background:var(--card)}
+.tg.sm .tgic svg{width:19px;height:19px}
+.tg.sm small{font-size:10.5px}
+.tg.sm b{font-size:15px}
+.tlearn{margin-top:12px}
+.facts{display:grid;gap:10px}
+.ff{display:flex;align-items:center;gap:14px;padding:12px 14px 12px 12px;border-radius:18px;background:var(--card);animation:rise2 .55s cubic-bezier(.22,.9,.24,1) both}
+.ff .tgic{margin:0}
+.ff p{margin:0;font-size:15px;line-height:1.4}
+.ff b{color:var(--ink)}
+.ff.sk2w{height:66px;animation:pulse 1.4s ease-in-out infinite}
 /* first-run setup */
 body.onb .top,body.onb .tabs{display:none}
 body.onb{padding-bottom:0}
@@ -654,7 +674,7 @@ body.decking .top,body.decking .tabs,body.decking .view{display:none}
   <a href="#you" data-tab="you"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>You</a>
 </nav>
 <div class="sheet" id="sheet" hidden><div class="panel" id="panel" role="dialog" aria-modal="true" aria-label="Details" tabindex="-1"></div></div>
-<script src="data.js?v=34"></script>
-<script src="app.js?v=34"></script>
+<script src="data.js?v=35"></script>
+<script src="app.js?v=35"></script>
 </body>
 </html>
