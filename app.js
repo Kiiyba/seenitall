@@ -2,7 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
-const VER = 38;
+const VER = 39;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -2600,7 +2600,7 @@ async function computeFacts() {
   const old = seen.filter(it => +it.y).sort((a, b) => +a.y - +b.y)[0];
   if (old && +old.y < 1975) add(3 + (1975 - +old.y) / 15, 'clock', `The oldest thing you've seen is <b>${esc(shortT(old.t))}</b>, from ${old.y}.`, 'old', { t: 'Your oldest', g: [{ h: 'Oldest first', items: seen.filter(it => +it.y && +it.y < 1990).sort((a, b) => +a.y - +b.y).slice(0, 18) }] });
   const langs = new Set(seen.map(it => (MAP[featKey(it)] || {}).l || it.lg).filter(Boolean));
-  if (langs.size >= 4) add(3 + langs.size / 3, 'globe', `You've watched things in <b>${langs.size} languages</b>.`, 'lang');
+  if (langs.size >= 4) add(3 + langs.size / 3, 'globe', `You've watched things in <b>${langs.size} languages</b>.`, 'lang', { t: 'Your languages', load: async () => byLang(seen) });
   const mins = seen.map(it => MAP['rt:' + it.key]).filter(x => x != null);
   if (mins.length >= seen.length * .6 && mins.length >= 10) { const h = Math.round(mins.reduce((a, b) => a + b, 0) * seen.length / mins.length / 60); add(4, 'clock', `About <b>${h.toLocaleString()} hours</b> of watching. That's ${Math.round(h / 24)} days straight.`, 'hours'); }
   const gems = seen.filter(it => it.vc && it.vc < 500);
@@ -2615,14 +2615,32 @@ async function computeFacts() {
 }
 let FFL = [];
 /* the story behind a fact: what you've seen and what's still out there */
+/* what you've seen, grouped by language and by decade (for the fact and badge sheets) */
+const LGN = (() => { let d = null; try { d = new Intl.DisplayNames(['en'], { type: 'language' }); } catch (e) {} return c => c === 'cn' ? 'Cantonese' : c === 'xx' ? 'No language' : (d && d.of(c)) || c.toUpperCase(); })();
+const langOf = it => (MAP[featKey(it)] || {}).l || it.lg;
+function byLang(seen) {
+  const g = {}; seen.forEach(it => { const l = langOf(it); if (l) (g[l] = g[l] || []).push(it); });
+  return Object.entries(g).sort((a, b) => b[1].length - a[1].length).map(([l, items]) => ({ h: LGN(l), items }));
+}
+async function byDecade(movies) {
+  const now = Math.floor(+today.slice(0, 4) / 10) * 10, g = {}, out = [];
+  movies.forEach(it => { const d = Math.floor(+it.y / 10) * 10; if (d >= 1920) (g[d] = g[d] || []).push(it); });
+  for (let d = 1920; d <= now; d += 10) {
+    if (g[d]) { out.push({ h: `The ${d}s`, items: g[d].sort((a, b) => +a.y - +b.y) }); continue; }
+    /* a decade you've missed: its most-watched films, as somewhere to start */
+    let items = []; try { items = (await api('/discover/movie', { sort_by: 'vote_count.desc', include_adult: false, 'primary_release_date.gte': d + '-01-01', 'primary_release_date.lte': (d + 9) + '-12-31' })).results.map(x => mk(x, 'm')).filter(x => x && !S.nope.includes(x.key)).slice(0, 9); } catch (e) {}
+    out.push({ h: `The ${d}s · nothing seen yet, start here`, items, miss: true });
+  }
+  return out;
+}
 async function factSheet(f, push = true) {
   const c = f.ctx; if (!c) return;
   if (c.open) return openD(c.open);
   if (c.ach) return achSheet(c.ach);
   if (push) pushCur(); else curF = null; cur = curP = null; curF = f; show();
-  const body = g => g.filter(x => x.items.length).map(x => `<section class="ffs"><h3>${esc(x.h)} <small>${x.items.length}</small></h3><div class="grid">${x.items.map(card).join('')}</div></section>`).join('') || '<p class="meta">Nothing to show here yet.</p>';
-  panel.innerHTML = sbar() + `<h2 class="ph">${esc(c.t)}</h2><p class="meta ffq">${f.html}</p><div id="ffb">${c.body ? c.body : c.g ? body(c.g) : `<div class="grid">${skel(6)}</div>`}</div>`;
-  if (!c.g && !c.body) { try { c.g = await c.load(); } catch (e) { c.g = []; } if (curF === f) { const b = $('#ffb'); if (b) b.innerHTML = body(c.g); } }
+  const body = g => g.filter(x => x.items.length).map(x => `<section class="ffs${x.miss ? ' miss' : ''}"><h3>${esc(x.h)}${x.miss ? '' : ` <small>${x.items.length}</small>`}</h3><div class="${x.miss ? 'row' : 'grid'}">${x.items.map(card).join('')}</div></section>`).join('') || '<p class="meta">Nothing to show here yet.</p>';
+  panel.innerHTML = sbar() + `<h2 class="ph">${esc(c.t)}</h2><p class="meta ffq">${f.html}</p>${c.body || ''}<div id="ffb">${c.g ? body(c.g) : c.load ? `<div class="grid">${skel(6)}</div>` : ''}</div>`;
+  if (!c.g && c.load) { try { c.g = await c.load(); } catch (e) { c.g = []; } if (curF === f) { const b = $('#ffb'); if (b) b.innerHTML = body(c.g); } }
 }
 function fillFacts() {
   const el = $('#facts'); if (!el) return;
@@ -2675,9 +2693,9 @@ async function computeAch() {
   ]);
   lvl('n', 'Seen it all', 'eye', seen.length, [50, 100, 250, 500, 1000, 2000], 'titles', 'titles seen', 2.5);
   const langs = new Set(seen.map(it => (MAP[featKey(it)] || {}).l || it.lg).filter(Boolean));
-  lvl('lang', 'Globetrotter', 'globe', langs.size, [5, 10, 15, 20], 'languages', 'languages', 4);
+  lvl('lang', 'Globetrotter', 'globe', langs.size, [5, 10, 15, 20], 'languages', 'languages', 4); out[out.length - 1].load = async () => byLang(seen);
   const decs = new Set(movies.map(it => Math.floor(+it.y / 10) * 10).filter(d => d >= 1920));
-  lvl('dec', 'Time traveller', 'cal', decs.size, [6, 9, 11], 'decades', 'decades since the 1920s', 5);
+  lvl('dec', 'Time traveller', 'cal', decs.size, [6, 9, 11], 'decades', 'decades since the 1920s', 5); out[out.length - 1].load = () => byDecade(movies);
   return out;
 }
 /* who directed and starred in the films you've seen (shared by the facts and the achievements) */
@@ -2705,7 +2723,7 @@ function fillAch() {
 function achSheet(a) {
   if (!a) return;
   const ctx = a.unit
-    ? { t: a.n, body: `<div class="achlv">${a.steps.map((x, j) => `<div class="${j < a.lv ? 'on' : ''}"><span>${svgI(TI[j < a.lv ? 'trophy' : a.ic] || TI.star)}</span><b>${x.toLocaleString()} ${esc(a.unit)}</b>${j === a.lv ? `<small>${(x - a.s).toLocaleString()} to go</small>` : ''}</div>`).join('')}</div>` }
+    ? { t: a.n, load: a.load, body: `<div class="achlv">${a.steps.map((x, j) => `<div class="${j < a.lv ? 'on' : ''}"><span>${svgI(TI[j < a.lv ? 'trophy' : a.ic] || TI.star)}</span><b>${x.toLocaleString()} ${esc(a.unit)}</b>${j === a.lv ? `<small>${(x - a.s).toLocaleString()} to go</small>` : ''}</div>`).join('')}</div>` }
     : { t: a.n, g: [{ h: 'Still to see', items: a.items.filter(x => !S.seen.includes(x.key)) }, { h: 'Seen', items: a.items.filter(x => S.seen.includes(x.key)) }] };
   factSheet({ html: esc(achDetail(a)), ctx });
 }
