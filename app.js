@@ -2,7 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
-const VER = 39;
+const VER = 40;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -1743,7 +1743,7 @@ async function syncNow(quiet) {
     saveQuiet(); ver++;
     if (!rem || !same(rem, merged)) { const { error: e2 } = await SB.from('user_data').upsert({ user_id: ME.id, data: merged, updated_at: new Date().toISOString() }); if (e2) throw e2; }
     setBase(merged); SYNC.at = Date.now(); publishAll();
-    if (JSON.stringify(syncPack(S)) !== before) { applyLook(); syncTop(); DK = null; S.top = null; if (!quiet || last !== 'picks') route(true); }
+    if (JSON.stringify(syncPack(S)) !== before) { applyLook(); syncTop(); S.top = null; if (last === 'picks' && DK) { /* keep the deck you're swiping; titles now seen or hidden drop out as you go */ } else { DK = null; if (!quiet || last !== 'picks') route(true); } }
   } catch (e) { SYNC.err = /42501|permission/i.test((e && (e.code || e.message)) || '') ? 'The database isn\'t letting the app in yet. Run the grant lines in Supabase.' : (e && e.message) || 'Sync failed'; }
   finally { SYNC.busy = false; paintSync(); if (SYNC.again) { SYNC.again = false; syncNow(true); } }
 }
@@ -2254,8 +2254,9 @@ function deckGestures(st) {
   st.addEventListener('pointerdown', e => {
     if ((DK && DK.anim) || e.button > 0 || !e.target.closest('.dkcard.cur') || e.target.closest('.dktr')) return;
     if (e.pointerType === 'touch' && e.clientX < 22) return; /* leave the edge for the phone's own back gesture */
+    if (c) { c.style.transition = 'transform .3s cubic-bezier(.2,.8,.2,1)'; c.style.transform = ''; } /* a drag that never got its finish */
     pid = e.pointerId; sx = e.clientX; sy = e.clientY; dx = dy = 0; ax = null; t0 = Date.now();
-    c = curCard(); c.style.transition = 'none'; st.setPointerCapture(pid);
+    c = curCard(); if (!c) return; c.style.transition = 'none'; try { st.setPointerCapture(pid); } catch (x) {}
   });
   st.addEventListener('pointermove', e => {
     if (e.pointerId !== pid || !c) return;
@@ -2274,25 +2275,29 @@ function deckGestures(st) {
   };
   st.addEventListener('pointerup', e => end(e, false));
   st.addEventListener('pointercancel', e => end(e, true));
+  st.addEventListener('lostpointercapture', e => end(e, true));
 }
+const dkSettle = c => { if (!c) return; c.style.transition = 'transform .3s cubic-bezier(.2,.8,.2,1)'; c.style.opacity = ''; c.style.transform = ''; dkStamp(0); dkLift(0, true); };
+/* run the end of a card animation; if anything goes wrong the deck still unlocks */
+const dkAfter = (ms, fn) => setTimeout(() => { try { fn(); } catch (e) { console.error(e); } finally { if (DK) DK.anim = false; } }, ms);
 function deckMove(dir) {
   if (dir > 0) dwellEnd('past'); else DW = null; trailersDone();
-  const c = curCard(); if (!c || !DK || DK.anim) return;
+  const c = curCard(); if (!c || !DK || DK.anim) return dkSettle(c);
   if (dir < 0 && DK.i === 0) { c.style.transition = 'transform .25s'; c.style.transform = ''; return; }
   DK.anim = true;
   c.style.transition = 'transform .24s ease-in, opacity .24s'; c.style.transform = `translateY(${dir > 0 ? -100 : 100}%)`;
   if (dir > 0) dkLift(1, true);
-  setTimeout(() => { DK.anim = false; DK.i = Math.max(0, DK.i + dir); renderDk(dir > 0 ? 1 : -1); }, 240);
+  dkAfter(240, () => { DK.anim = false; DK.i = Math.max(0, DK.i + dir); renderDk(dir > 0 ? 1 : -1); });
 }
 function deckSwipe(kind) {
   DW = null; trailersDone();
-  const st = $('#dkst'), c = curCard(), e = DK && DK.list[DK.i]; if (!c || !e || DK.anim) return;
+  const st = $('#dkst'), c = curCard(), e = DK && DK.list[DK.i]; if (!c || !e || DK.anim) return dkSettle(c);
   const key = e.it.key, prev = ['seen', 'loved', 'watch', 'nope'].filter(l => S[l].includes(key)), W = st.clientWidth;
   DK.anim = true; c.style.transition = 'transform .26s ease-in, opacity .26s';
   if (kind === 'watch' || kind === 'nope') { dkStamp(kind === 'watch' ? 200 : -200); c.style.transform = `translateX(${(kind === 'watch' ? 1 : -1) * W * 1.4}px) rotate(${kind === 'watch' ? 22 : -22}deg)`; }
   else { c.style.transform = 'translateY(-20%) scale(.85)'; c.style.opacity = '0'; }
   dkLift(1, true);
-  setTimeout(() => {
+  dkAfter(260, () => {
     DK.anim = false; toggle(kind, key); DK.list.splice(DK.i, 1); renderDk(1);
     if (kind === 'nope') DK.lastNope = key;
     dkToast({ watch: 'Added to your watchlist', nope: 'Hidden', seen: 'Marked as seen', loved: 'Loved, and marked as seen' }[kind], () => {
@@ -2300,7 +2305,7 @@ function deckSwipe(kind) {
       if (prev.length) S.items[key] = snap(e.it); else delete S.items[key];
       delete S.nopeWhy[key]; save(); DK.list.splice(DK.i, 0, e); renderDk(0);
     });
-  }, 260);
+  });
 }
 let toastT = 0;
 /* after Not interested, optional one-tap reasons sit in the toast; swiping carries on regardless */
@@ -3004,7 +3009,14 @@ document.addEventListener('keydown', e => {
 });
 window.addEventListener('hashchange', () => route());
 let pxT = 0; addEventListener('scroll', () => { if (pxT || last !== 'home') return; pxT = requestAnimationFrame(() => { pxT = 0; const h = $('#hero'); if (h) h.style.setProperty('--py', Math.min(120, scrollY * .22).toFixed(1) + 'px'); }); }, { passive: true });
-window.addEventListener('storage', e => { if (e.key === KEY) location.reload(); });
+/* another tab or the installed app saved. Take its lists quietly; never reload while you're looking at this one */
+let OTHER = false;
+window.addEventListener('storage', e => {
+  if (e.key !== KEY || !e.newValue) return;
+  if (document.hidden) OTHER = true;
+  try { const n = JSON.parse(e.newValue); SYNC_LISTS.concat(['items', 'sig', 'pl', 'plSaved']).forEach(k => { if (n[k] !== undefined) S[k] = n[k]; }); ver++; } catch (x) {}
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden && OTHER && last !== 'picks') { OTHER = false; route(true); } });
 
 applyLook(); syncTop();
 /* ?debug in the address shows which touch signals the phone sends (for fixing gestures) */
