@@ -2,7 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
-const VER = 40;
+const VER = 41;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -941,10 +941,11 @@ const EYE = '<svg class="i" viewBox="0 0 24 24"><path d="M3 12Q12 4 21 12Q12 20 
 const EYE_SHUT = '<svg class="i" viewBox="0 0 24 24"><path d="M3 12h18"/></svg>';
 const isMin = id => (pga() || HOMEA).min().includes(id);
 const setHome = patch => { S.home = Object.assign({ order: homeOrder(), min: [] }, S.home, patch); save(); };
+/* Loved and Seen rows are for keeping things tidy, not discovery, so they get no shuffle */
 function bannerize(html, id) {
-  const min = isMin(id);
+  const min = isMin(id), basic = last === 'list';
   return html.replace('<section class="sh"', `<section class="sh bn${min ? ' min' : ''}" data-rid="${esc(id)}"`)
-    .replace('<button class="arr" data-sc="-1"', `<span class="bctl"><button class="bi" data-swap="${esc(id)}" aria-label="Swap for another category">${I.shuf}</button><button class="bi" data-eye="${esc(id)}" aria-label="${min ? 'Open' : 'Fold away'} this row" aria-pressed="${!min}">${min ? EYE_SHUT : EYE}</button><button class="bi" data-rmrow="${esc(id)}" aria-label="Remove this row">${I.x}</button></span><button class="arr" data-sc="-1"`);
+    .replace('<button class="arr" data-sc="-1"', `<span class="bctl">${basic ? '' : `<button class="bi" data-swap="${esc(id)}" aria-label="Swap for another category">${I.shuf}</button>`}<button class="bi" data-eye="${esc(id)}" aria-label="${min ? 'Open' : 'Fold away'} this row" aria-pressed="${!min}">${min ? EYE_SHUT : EYE}</button><button class="bi" data-rmrow="${esc(id)}" aria-label="Remove this row">${I.x}</button></span><button class="arr" data-sc="-1"`);
 }
 function home() {
   if (S.homeTab === 'pl') return plHome();
