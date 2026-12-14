@@ -2,7 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
-const VER = 41;
+const VER = 42;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -22,6 +22,8 @@ const yearAgo = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
 const KEY = 'seenitall.v1', MKEY = 'seenitall.map';
 let S = null; try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
 S = Object.assign({ token: '', region: 'GB', seen: [], loved: [], watch: [], nope: [], fav: [], items: {}, hide: true, kind: '', lib: 'watch', start: 'picks', deckHint: false, moods: [], gpref: {}, eras: [], len: '', subs: true, svc: ['any'], svcMode: 'prefer', home: null, theme: 'auto', acc: '#e5383b', auto: null, autoSeen: [], nopeWhy: {}, queue: [], fav10: [], lay: {}, sig: {}, kpref: {}, tune: [], pl: [], plSaved: [], homeTab: 'fy', lowres: !!(navigator.connection && navigator.connection.saveData) }, S && typeof S === 'object' ? S : {});
+/* v42: Home moves to the new default (big three first, then the best ten for you) once, as asked */
+if (S.homeV !== 2) { S.home = null; S.homeV = 2; }
 let MAP = {}; try { MAP = JSON.parse(localStorage.getItem(MKEY)) || {}; } catch (e) {}
 let ver = 0;
 let onSaved = null;
@@ -44,8 +46,8 @@ const SH = [
  ['kr','Korean cinema','Twisty, genre-bending and rarely predictable',f=>f.c==='KR'],
  ['dread','Slow-burn dread','Actual horror, patiently built',f=>f.g.includes('horror')&&f.tags.includes('slow')],
  ['cult','Cult classics','Loved loudly by the people who found them',has('cult')],
- ['short','Under 95 minutes','For when it is already late',f=>f.k==='m'&&f.r<95],
- ['mind','Mind-benders','You will want to talk about these afterwards',has('mind')],
+ ['short','Short and sweet','For when it is already late',f=>f.k==='m'&&f.r<95],
+ ['mind','Talk about it after','You will want to talk about these afterwards',has('mind')],
  ['oz','Australia & NZ','Outback dread, suburban crime, deadpan comedy',f=>f.reg==='Australia & NZ'],
  ['neon','Neon noir','Night streets and bad decisions',has('neon')],
  ['under','Underrated','Better than their reputation',has('under')],
@@ -53,8 +55,8 @@ const SH = [
  ['heist','Heists and cons','Plans, double-crosses and getaways',has('heist')],
  ['folk','Folk horror','Old rituals in remote places',has('folk')],
  ['uk','British and Irish','From kitchen-sink to country-pub hitmen',f=>f.reg==='UK & Ireland'],
- ['room','Trapped in one place','One room, one train, one car',has('room')],
- ['night','Over a single night','Everything changes before sunrise',has('night')],
+ ['room','Nowhere to run','One room, one train, one car',has('room')],
+ ['night','One crazy night','Everything changes before sunrise',has('night')],
  ['debut','Astonishing debuts','First features that arrived fully formed',has('debut')],
  ['jp','Japanese essentials','Ozu to anime to J-horror',f=>f.c==='JP'],
  ['feel','Feel-good, not dumb','Warm without being soppy',has('feel')],
@@ -877,8 +879,90 @@ function applyLook() {
 /* ---------- Home rows: a library of rows you can switch on, hide and reorder ---------- */
 const KWROWS = [['time travel', 'Time travel', 'Loops, paradoxes and second chances'], ['based on true story', 'True stories', 'It really happened, more or less'], ['dystopia', 'Dystopias', 'Futures that went wrong'], ['coming of age', 'Coming of age', 'Growing up, on screen'], ['serial killer', 'Serial killers', 'The hunt, and the hunted'], ['zombie', 'Zombies', 'The dead, walking'], ['christmas', 'Christmas', 'For the festive season'], ['road trip', 'Road trips', 'Life in the passenger seat'], ['sports', 'Sport', 'Underdogs and big finals'], ['musical', 'Musicals', 'When talking isn\'t enough'], ['artificial intelligence', 'Artificial intelligence', 'Machines that think'], ['post-apocalyptic future', 'After the end of the world', 'Survivors and wastelands'], ['conspiracy', 'Conspiracies', 'Trust no one'], ['survival', 'Survival', 'Against the odds and the elements'], ['haunted house', 'Haunted houses', 'Don\'t go upstairs'], ['cyberpunk', 'Cyberpunk', 'High tech, low life'], ['high school', 'High school', 'Lockers, proms and drama'], ['spy', 'Spies', 'Secrets, gadgets and double agents'], ['superhero', 'Superheroes', 'Capes and causes'], ['courtroom', 'Courtroom dramas', 'All rise']];
 const GROUPS = ['For you', 'Live', 'Themes', 'Genres', 'Topics', 'Studios and franchises', 'Decades', 'Regions'];
-const DEF_ORDER = ['trending', 'cur:bucket', 'because0', 'gems', 'cur:sleeper', 'cur:kr', 'fav', 'cur:dread', 'cur:cult', 'aff0', 'cur:short', 'cur:mind', 'fresh', 'cur:oz', 'cur:neon', 'because1', 'cur:under', 'cur:sad', 'cur:heist', 'aff1', 'cur:folk', 'cur:uk', 'cur:room', 'because2', 'cur:night', 'cur:debut', 'aff2', 'cur:jp', 'cur:feel', 'cur:pretty', 'greats', 'cur:latam', 'cur:euro', 'cur:road', 'cur:old', 'cur:cheap', 'cur:revenge', 'cur:tv', 'cur:epic'];
-const homeOrder = () => (S.home && Array.isArray(S.home.order) ? S.home.order : DEF_ORDER).slice();
+const OLD_ORDER = ['trending', 'cur:bucket', 'because0', 'gems', 'cur:sleeper', 'cur:kr', 'fav', 'cur:dread', 'cur:cult', 'aff0', 'cur:short', 'cur:mind', 'fresh', 'cur:oz', 'cur:neon', 'because1', 'cur:under', 'cur:sad', 'cur:heist', 'aff1', 'cur:folk', 'cur:uk', 'cur:room', 'because2', 'cur:night', 'cur:debut', 'aff2', 'cur:jp', 'cur:feel', 'cur:pretty', 'greats', 'cur:latam', 'cur:euro', 'cur:road', 'cur:old', 'cur:cheap', 'cur:revenge', 'cur:tv', 'cur:epic'];
+/* IMDb Top 250, snapshot of 1 January 2026 (refresh now and then). All Timers re-sorts it for each person */
+const IMDB250 = [["The Shawshank Redemption",1994],["The Godfather",1972],["The Dark Knight",2008],["The Godfather Part II",1974],["12 Angry Men",1957],["The Lord of the Rings: The Return of the King",2003],["Schindler's List",1993],["The Lord of the Rings: The Fellowship of the Ring",2001],["Pulp Fiction",1994],["The Good, the Bad and the Ugly",1966],["The Lord of the Rings: The Two Towers",2002],["Forrest Gump",1994],["Fight Club",1999],["Inception",2010],["The Empire Strikes Back",1980],["The Matrix",1999],["Goodfellas",1990],["Interstellar",2014],["One Flew Over the Cuckoo's Nest",1975],["Se7en",1995],["It's a Wonderful Life",1946],["The Silence of the Lambs",1991],["Seven Samurai",1954],["Saving Private Ryan",1998],["The Green Mile",1999],["City of God",2002],["Life Is Beautiful",1997],["Terminator 2: Judgment Day",1991],["Star Wars",1977],["Back to the Future",1985],["Spirited Away",2001],["The Pianist",2002],["Gladiator",2000],["Parasite",2019],["Psycho",1960],["Grave of the Fireflies",1988],["The Lion King",1994],["Harakiri",1962],["The Departed",2006],["Whiplash",2014],["The Prestige",2006],["American History X",1998],["Léon: The Professional",1994],["Spider-Man: Across the Spider-Verse",2023],["Cinema Paradiso",1988],["Casablanca",1942],["The Intouchables",2011],["The Usual Suspects",1995],["Alien",1979],["Modern Times",1936],["Rear Window",1954],["Django Unchained",2012],["Once Upon a Time in the West",1968],["City Lights",1931],["Apocalypse Now",1979],["WALL·E",2008],["Memento",2000],["Dune: Part Two",2024],["Raiders of the Lost Ark",1981],["Avengers: Infinity War",2018],["The Lives of Others",2006],["Spider-Man: Into the Spider-Verse",2018],["Sunset Boulevard",1950],["Witness for the Prosecution",1957],["Paths of Glory",1957],["The Shining",1980],["The Great Dictator",1940],["Inglourious Basterds",2009],["12th Fail",2023],["Aliens",1986],["High and Low",1963],["The Dark Knight Rises",2012],["Coco",2017],["Avengers: Endgame",2019],["Good Will Hunting",1997],["Amadeus",1984],["Toy Story",1995],["Your Name.",2016],["Das Boot",1981],["Oldboy",2003],["Dr. Strangelove",1964],["Braveheart",1995],["Princess Mononoke",1997],["American Beauty",1999],["3 Idiots",2009],["Capernaum",2018],["Joker",2019],["Singin' in the Rain",1952],["Once Upon a Time in America",1984],["Come and See",1985],["Requiem for a Dream",2000],["Return of the Jedi",1983],["Toy Story 3",2010],["The Hunt",2012],["Ikiru",1952],["Incendies",2010],["Eternal Sunshine of the Spotless Mind",2004],["The Apartment",1960],["Lawrence of Arabia",1962],["2001: A Space Odyssey",1968],["Reservoir Dogs",1992],["Scarface",1983],["Heat",1995],["Double Indemnity",1944],["Up",2009],["North by Northwest",1959],["Like Stars on Earth",2007],["Full Metal Jacket",1987],["M",1931],["Citizen Kane",1941],["Amélie",2001],["Vertigo",1958],["A Separation",2011],["Die Hard",1988],["To Kill a Mockingbird",1962],["The Sting",1973],["Indiana Jones and the Last Crusade",1989],["A Clockwork Orange",1971],["Metropolis",1927],["Snatch",2000],["1917",2019],["L.A. Confidential",1997],["Downfall",2004],["Dangal",2016],["Bicycle Thieves",1948],["Oppenheimer",2023],["The Wolf of Wall Street",2013],["The Truman Show",1998],["Green Book",2018],["Batman Begins",2005],["Shutter Island",2010],["Hamilton",2020],["Judgment at Nuremberg",1961],["Taxi Driver",1976],["For a Few Dollars More",1965],["Some Like It Hot",1959],["Jurassic Park",1993],["There Will Be Blood",2007],["The Kid",1921],["The Father",2020],["All About Eve",1950],["The Sixth Sense",1999],["Ran",1985],["Casino",1995],["No Country for Old Men",2007],["The Thing",1982],["Top Gun: Maverick",2022],["Prisoners",2013],["Pan's Labyrinth",2006],["Unforgiven",1992],["Kill Bill: Vol. 1",2003],["A Beautiful Mind",2001],["Hababam Sinifi",1975],["The Treasure of the Sierra Madre",1948],["Howl's Moving Castle",2004],["Finding Nemo",2003],["Yojimbo",1961],["The Great Escape",1963],["Klaus",2019],["The Elephant Man",1980],["The Best of Youth",2003],["Monty Python and the Holy Grail",1975],["Dial M for Murder",1954],["Demon Slayer: Kimetsu no Yaiba Infinity Castle",2025],["Gone with the Wind",1939],["The Secret in Their Eyes",2009],["Chinatown",1974],["Lock, Stock and Two Smoking Barrels",1998],["V for Vendetta",2005],["Inside Out",2015],["Rashomon",1950],["Catch Me If You Can",2002],["Three Billboards Outside Ebbing, Missouri",2017],["Trainspotting",1996],["The Bridge on the River Kwai",1957],["Harry Potter and the Deathly Hallows: Part 2",2011],["Dead Poets Society",1989],["Fargo",1996],["Raging Bull",1980],["Warrior",2011],["The Wild Robot",2024],["Barry Lyndon",1975],["Ben-Hur",1959],["Million Dollar Baby",2004],["Mad Max: Fury Road",2015],["Gran Torino",2008],["My Neighbor Totoro",1988],["Children of Heaven",1997],["Hacksaw Ridge",2016],["The Grand Budapest Hotel",2014],["12 Years a Slave",2013],["Before Sunrise",1995],["Blade Runner",1982],["Ratatouille",2007],["Memories of Murder",2003],["Spider-Man: No Way Home",2021],["How to Train Your Dragon",2010],["Gone Girl",2014],["Monsters, Inc.",2001],["Jaws",1975],["In the Name of the Father",1993],["Ford v Ferrari",2019],["Wild Tales",2014],["The Gold Rush",1925],["Sherlock Jr.",1924],["Mary and Max",2009],["The Deer Hunter",1978],["The Wages of Fear",1953],["The General",1926],["Logan",2017],["Mr. Smith Goes to Washington",1939],["Rocky",1976],["On the Waterfront",1954],["Tokyo Story",1953],["Wild Strawberries",1957],["Pirates of the Caribbean: The Curse of the Black Pearl",2003],["Spotlight",2015],["Maharaja",2024],["The Third Man",1949],["La Haine",1995],["Jai Bhim",2021],["The Terminator",1984],["The Big Lebowski",1998],["The Sound of Music",1965],["A Silent Voice: The Movie",2016],["Chainsaw Man – The Movie: Reze Arc",2025],["The Best Years of Our Lives",1946],["The Seventh Seal",1957],["Room",2015],["Hotel Rwanda",2004],["Before Sunset",2004],["Platoon",1986],["The Incredibles",2004],["The Exorcist",1973],["Hachi: A Dog's Tale",2009],["Rush",2013],["The Wizard of Oz",1939],["Stand by Me",1986],["The Iron Giant",1999],["The Passion of Joan of Arc",1928],["My Father and My Son",2005],["The Battle of Algiers",1966],["The Handmaiden",2016],["Network",1976],["Gangs of Wasseypur",2012],["Drishyam",2015],["Demon Slayer: Kimetsu no Yaiba the Movie: Mugen Train",2020],["The Grapes of Wrath",1940],["To Be or Not to Be",1942],["Andhadhun",2018]];
+const uniqK = l => { const s = new Set(); return l.filter(x => x && !s.has(x.key) && s.add(x.key)); };
+const halfYearAgo = new Date(Date.now() - 182 * 864e5).toISOString().slice(0, 10);
+const kwIds = async names => (await Promise.all(names.map(n => kwId(n).catch(() => null)))).filter(Boolean).join('|');
+async function kwRow(names, m, p, tv) { const k = await kwIds(names); if (!k) return []; return disc(Object.assign({ with_keywords: k, sort_by: 'popularity.desc' }, m), p, tv); }
+/* the fun rows: cheeky names, each a recipe. The genres say what it's about, so it can be matched to your taste */
+const FUN = [
+  ['flirty', 'Flirty flicks', 'Highly rated, and a little bit sexy', [10749], p => kwRow(['sensuality', 'erotic', 'seduction', 'lust', 'forbidden love'], { with_genres: 10749, 'vote_average.gte': 6.8, 'vote_count.gte': 400 }, p)],
+  ['guns', 'All guns blazing', 'Huge explosions and one-man armies', [28], p => kwRow(['one man army', 'explosion', 'shootout', 'gunfight'], { with_genres: 28, 'vote_count.gte': 1500, 'vote_average.gte': 6.3 }, p, null)],
+  ['lockin', 'Lock-in', 'Long, demanding and worth every minute', [18, 36], p => disc({ 'with_runtime.gte': 160, 'vote_average.gte': 7.6, 'vote_count.gte': 2000, sort_by: 'vote_count.desc' }, p, null)],
+  ['twist', 'You didn\'t see that coming', 'Famous for the twist', [9648, 53], p => kwRow(['twist ending', 'plot twist', 'surprise ending'], { 'vote_average.gte': 7, 'vote_count.gte': 1500, sort_by: 'vote_count.desc' }, p)],
+  ['skills', 'A particular set of skills…', 'Taken, John Wick, Nobody and every Statham', [28, 53], async p => uniqK(interleave([await kwRow(['one man army', 'hitman', 'retired assassin', 'former special forces', 'vigilante'], { with_genres: 28, 'vote_count.gte': 800, 'vote_average.gte': 6.2 }, p, null), await disc({ with_cast: 976, sort_by: 'popularity.desc', 'vote_count.gte': 500 }, p, null)]))],
+  ['eotw', 'End of the world', 'Disasters on the biggest possible scale', [28, 878, 12], p => kwRow(['natural disaster', 'disaster', 'end of the world', 'asteroid', 'meteor', 'tsunami'], { 'vote_count.gte': 800, 'vote_average.gte': 5.8 }, p, null)],
+  ['alone', 'Don\'t watch alone', 'The properly scary ones', [27], p => disc({ with_genres: 27, 'vote_average.gte': 7, 'vote_count.gte': 1500, sort_by: 'vote_count.desc' }, p)],
+  ['ugly', 'Ugly crying', 'Tearjerkers. You have been warned', [18, 10749], p => kwRow(['tearjerker', 'terminal illness', 'grief', 'dying and death'], { with_genres: 18, 'vote_average.gte': 7.3, 'vote_count.gte': 800 }, p)],
+  ['dumb', 'Big dumb fun', 'Loud, silly and crowd-pleasing', [28, 35], p => disc({ with_genres: '28,35', 'vote_average.gte': 5.8, 'vote_average.lte': 7.2, 'vote_count.gte': 2000, sort_by: 'popularity.desc' }, p, null)],
+  ['meet', 'Meet-cutes', 'Rom-coms worth your evening', [10749, 35], p => disc({ with_genres: '10749,35', 'vote_average.gte': 6.6, 'vote_count.gte': 1000, sort_by: 'popularity.desc' }, p)],
+  ['rich', 'Eat the rich', 'Class satire with teeth', [35, 18], p => kwRow(['class differences', 'social satire', 'wealth', 'rich vs poor', 'class conflict'], { 'vote_average.gte': 6.8, 'vote_count.gte': 500 }, p)],
+  ['loops', 'Groundhog days', 'Time loops and paradoxes', [878], p => kwRow(['time loop', 'time travel', 'time paradox'], { 'vote_count.gte': 500, 'vote_average.gte': 6.5 }, p)],
+  ['robots', 'Robots with feelings', 'AI, androids and very human machines', [878], p => kwRow(['artificial intelligence', 'android', 'robot', 'sentient robot'], { 'vote_count.gte': 500, 'vote_average.gte': 6.5 }, p)],
+  ['water', 'Something in the water', 'Sharks, snakes and creature features', [27, 53], p => kwRow(['shark', 'creature feature', 'giant monster', 'killer animal', 'sea monster'], { 'vote_count.gte': 300 }, p, null)],
+  ['montage', 'Training montage', 'Underdogs and big finals', [18], p => kwRow(['underdog', 'sports', 'boxing', 'training'], { 'vote_average.gte': 6.8, 'vote_count.gte': 800 }, p)],
+  ['xmas', 'Christmas crackers', 'For the festive season', [10751, 35], p => kwRow(['christmas', 'christmas party', 'santa claus'], { 'vote_count.gte': 300 }, p)],
+  ['kids', 'Not just for kids', 'Animation that works for grown-ups', [16], p => disc({ with_genres: 16, 'vote_average.gte': 7.8, 'vote_count.gte': 2000, sort_by: 'vote_average.desc' }, p)],
+  ['space', 'Lost in space', 'Rockets, stations and a long way from home', [878], p => kwRow(['outer space', 'space travel', 'astronaut', 'space station'], { with_genres: 878, 'vote_count.gte': 1000, 'vote_average.gte': 6.5 }, p)]
+];
+/* Friday Night Flicks: the biggest earners, the franchise heavyweights, and whatever's big right now */
+const fnfLoad = async p => uniqK(interleave(await Promise.all([
+  disc({ sort_by: 'revenue.desc', 'vote_average.gte': 6.4, 'vote_count.gte': 4000 }, p, null),
+  disc({ sort_by: 'popularity.desc', 'vote_count.gte': 8000, 'vote_average.gte': 6.8 }, p, null),
+  disc({ sort_by: 'popularity.desc', 'primary_release_date.gte': halfYearAgo, 'vote_count.gte': 300, 'vote_average.gte': 6.5 }, p, { sort_by: 'popularity.desc', 'first_air_date.gte': yearAgo, 'vote_count.gte': 300, 'vote_average.gte': 7.5 })
+].map(x => x.catch(() => [])))));
+/* All Timers: the IMDb Top 250, with the ones that suit you nudged up. Top 80 first, the rest fill in behind */
+let ALLT_BG = false;
+async function allTimers(p) {
+  if (p > 1) return [];
+  const rk = new Map();
+  await Promise.all(IMDB250.slice(0, 80).map(async (e, i) => { const it = await spResolve(e).catch(() => null); if (it) rk.set(it.key, i); }));
+  IMDB250.forEach((e, i) => { if (i < 80) return; const c = MAP['spr:' + slug(e[0]) + '-' + e[1] + 'm']; if (c && c.key) { if (!ITEMS[c.key]) ITEMS[c.key] = Object.assign({}, c); rk.set(c.key, i); } });
+  if (!ALLT_BG) { ALLT_BG = true; setTimeout(() => IMDB250.slice(80).forEach(e => spResolve(e).catch(() => {})), 5000); }
+  const P = profile();
+  return [...rk].map(([k, i]) => ({ it: ITEMS[k], s: (1 - i / 250) * .6 + (P.n >= 3 ? (tasteScore(ITEMS[k]) + 2) / 4 : .5) * .4 })).filter(x => x.it).sort((a, b) => b.s - a.s).map(x => x.it);
+}
+/* Home's default: the big three, then the ten that suit you best. Fun rows come before standard ones */
+const TOP3 = ['cur:bucket', 'fnf', 'allt'];
+const TIER = { 'Top': 9, 'Just for fun': 3, 'For you': 2.2, 'Themes': 1.5, 'Live': 1.2, 'Topics': 1, 'Studios and franchises': .8, 'Decades': .6, 'Regions': .5, 'Genres': .3 };
+/* 0 to 1: how much a category is you, from the genres and decades in your taste profile */
+function rowRel(d) {
+  const P = profile(); if (P.n < 8) return 0;
+  if (d.mine) return d.mine;
+  const f = (d.g || []).map(g => 'g:' + g).concat(d.e ? ['e:' + d.e] : []); if (!f.length) return 0;
+  const mx = Math.max(1e-6, ...Object.entries(P.w).filter(([k]) => k[0] === 'g' || k[0] === 'e').map(e => e[1]));
+  return Math.max(0, ...f.map(k => (P.w[k] || 0) / mx));
+}
+const rowRank = d => (TIER[d.grp] || 1) + rowRel(d) * 1.6;
+function defOrder() {
+  const defs = rowDefs(), top = TOP3.filter(id => defs.some(d => d.id === id)), funI = new Map(FUN.map((f, i) => ['fun:' + f[0], i]));
+  const fun = defs.filter(d => d.grp === 'Just for fun').sort((a, b) => rowRank(b) - rowRank(a) || funI.get(a.id) - funI.get(b.id));
+  const mine = defs.filter(d => /^(because|fav$)/.test(d.id)).sort((a, b) => rowRank(b) - rowRank(a)).slice(0, 2);
+  const pick = fun.slice(0, 10 - mine.length);
+  mine.forEach((d, i) => pick.splice(Math.min(pick.length, 3 + i * 4), 0, d));
+  return [...top, ...pick.slice(0, 10).map(d => d.id)];
+}
+const homeOrder = () => {
+  if (!(S.home && Array.isArray(S.home.order))) { S.home = Object.assign({ min: [] }, S.home, { order: defOrder() }); saveQuiet(); }
+  return S.home.order.slice();
+};
+/* as your taste builds: when a category you don't have would suit you clearly better than one of your weakest rows,
+   that row's swap button gets a dot and the swap sheet leads with it. Two at most; "keep" remembers the answer */
+let SUG = {};
+function computeSug() {
+  SUG = {}; const P = profile(); if (P.n < 12) return;
+  const o = homeOrder(), defs = rowDefs(), by = new Map(defs.map(d => [d.id, d])), no = new Set((S.home && S.home.no) || []);
+  const shown = o.filter(id => !TOP3.includes(id) && by.has(id)).map(id => ({ d: by.get(id), r: rowRank(by.get(id)) })).sort((a, b) => a.r - b.r);
+  const cand = defs.filter(d => !o.includes(d.id) && !TOP3.includes(d.id) && rowRel(d) >= .45).map(d => ({ d, r: rowRank(d) })).sort((a, b) => b.r - a.r), used = new Set();
+  shown.slice(0, 3).forEach(w => { if (Object.keys(SUG).length >= 2) return; const c = cand.find(c => !used.has(c.d.id) && c.r > w.r + .6 && !no.has(w.d.id + '>' + c.d.id)); if (c) { SUG[w.d.id] = c.d.id; used.add(c.d.id); } });
+}
+function sugWhy(d) {
+  if (d.mine) return d.sub || 'Made from what you watch';
+  const P = profile(), f = (d.g || []).map(g => 'g:' + g).concat(d.e ? ['e:' + d.e] : []).sort((a, b) => (P.w[b] || 0) - (P.w[a] || 0))[0];
+  if (!f) return d.sub; return f[0] === 'e' ? `You've been watching a lot from the ${f.slice(2)}s` : `You watch a lot of ${(GNAME[f.slice(2)] || 'this').toLowerCase()}`;
+}
 const cssId = id => 'r-' + id.replace(/[^a-z0-9]/gi, '_');
 async function kwId(name) {
   const k = 'kw:' + name; if (MAP[k]) return MAP[k];
@@ -894,12 +978,16 @@ function rowDefs() {
   const loved = S.loved.map(k => S.items[k]).filter(Boolean).reverse(), aff = genreAff();
   const trendP = p => api('/trending/' + (S.kind === 'm' ? 'movie' : S.kind === 't' ? 'tv' : 'all') + '/week', { page: p }).then(r => r.results.map(x => mk(x, S.kind || null)).filter(Boolean));
   const recsP = (s, p) => api(`/${s.k === 't' ? 'tv' : 'movie'}/${s.id}/recommendations`, { page: p }).then(r => r.results.map(x => mk(x, x.media_type ? null : s.k)).filter(Boolean));
-  [0, 1, 2].forEach(i => { const s = loved[i]; if (s) lz('because' + i, 'For you', shortT(s.t), 'Because you loved it: picks from its fans', p => recsP(s, p)); });
-  [0, 1, 2].forEach(i => { const g = aff[i]; if (g != null && GNAME[g]) lz('aff' + i, 'For you', GNAME[g], 'One of your most-watched genres', p => genreDisc(g, p)); });
+  const last1 = () => R[R.length - 1];
+  lz('fnf', 'Top', 'Friday Night Flicks', 'Blockbusters, big franchises and the ones everyone is talking about', fnfLoad);
+  lz('allt', 'Top', 'All Timers', 'IMDb\'s top films of all time, in the order that suits you', allTimers, { paged: false });
+  FUN.forEach(([id, t, sub, g, load]) => { lz('fun:' + id, 'Just for fun', t, sub, load); last1().g = g; });
+  [0, 1, 2].forEach(i => { const s = loved[i]; if (s) { lz('because' + i, 'For you', shortT(s.t), 'Because you loved it: picks from its fans', p => recsP(s, p)); last1().mine = 1 - i * .1; } });
+  [0, 1, 2].forEach(i => { const g = aff[i]; if (g != null && GNAME[g]) { lz('aff' + i, 'For you', GNAME[g], 'One of your most-watched genres', p => genreDisc(g, p)); last1().g = [g]; } });
   if (S.fav.length) lz('fav', 'For you', 'From your favourite people', S.fav.slice(0, 3).map(f => f.n).join(', ') + (S.fav.length > 3 ? ' and more' : ''), async () => interleave(await Promise.all(S.fav.map(f => personCredits(f.id, f.d).catch(() => [])))), { paged: false, min: 2 });
   ((S.auto && S.auto.rows) || []).forEach(a => {
     const load = a.kind === 'gp' ? p => disc({ with_genres: `${a.a},${a.b}`, sort_by: 'popularity.desc', 'vote_count.gte': 300 }, p) : a.kind === 'dec' ? p => disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 800, 'primary_release_date.gte': a.d + '-01-01', 'primary_release_date.lte': (a.d + 9) + '-12-31' }, p) : p => kwDisc(a.kw, p);
-    lz(a.id, 'For you', a.t, a.sub, load);
+    lz(a.id, 'For you', a.t, a.sub, load); last1().mine = .9;
   });
   lz('trending', 'Live', 'Trending this week', 'What everyone is watching right now', trendP);
   lz('gems', 'Live', 'Hidden gems', 'Highly rated, not widely seen', p => disc({ sort_by: 'vote_average.desc', 'vote_average.gte': 7.3, 'vote_count.gte': 200, 'vote_count.lte': 1500 }, p));
@@ -907,12 +995,13 @@ function rowDefs() {
   lz('greats', 'Live', 'All-time greats', 'The most loved titles you haven\'t seen yet', p => disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 8000 }, p, { sort_by: 'vote_average.desc', 'vote_count.gte': 3000 }));
   lz('popular', 'Live', 'Popular right now', 'Big, well-liked and everywhere', p => disc({ sort_by: 'popularity.desc', 'vote_count.gte': 1000, 'vote_average.gte': 6.8 }, p));
   if (hasSvc()) lz('onsvc', 'Live', 'On your services', 'Acclaimed and ready to stream', p => disc(Object.assign({ sort_by: 'popularity.desc', 'vote_count.gte': 500, 'vote_average.gte': 7 }, svcP()), p));
-  SH.forEach(s => add('cur:' + s[0], 'Themes', s[1], s[2], id => curShelf(s[1], s[2], CUR.filter(s[3]), `data-cat="${s[0]}"`, 4, id)));
+  SH.filter(s => s[0] !== 'epic').forEach(s => add('cur:' + s[0], 'Themes', s[1], s[2], id => curShelf(s[1], s[2], CUR.filter(s[3]), `data-cat="${s[0]}"`, 4, id)));
   const gs = new Map(); [...GENRES.m, ...GENRES.t].forEach(g => { if (![10763, 10764, 10766, 10767].includes(g.id) && !gs.has(g.name)) gs.set(g.name, g.id); });
-  [...gs].sort((a, b) => a[0].localeCompare(b[0])).forEach(([n, g]) => lz('g:' + g, 'Genres', 'Best of ' + n, 'Popular and well rated', p => genreDisc(g, p)));
-  KWROWS.forEach(([q, t, sub]) => lz('kw:' + q, 'Topics', t, sub, async p => kwDisc(await kwId(q), p)));
+  [...gs].sort((a, b) => a[0].localeCompare(b[0])).forEach(([n, g]) => { lz('g:' + g, 'Genres', 'Best of ' + n, 'Popular and well rated', p => genreDisc(g, p)); last1().g = [g]; });
+  KWROWS.filter(k => !['time travel', 'artificial intelligence', 'christmas'].includes(k[0])).forEach(([q, t, sub]) => lz('kw:' + q, 'Topics', t, sub, async p => kwDisc(await kwId(q), p)));
   if (S.kind !== 't') FR.forEach(f => lz('fr:' + f[0], 'Studios and franchises', f[1], f[2], () => frItems(f), { paged: false, min: 2 }));
   ERAS.slice(1).forEach(d => lz('dec:' + d, 'Decades', 'Best of the ' + d + 's', 'The most loved titles from the decade', p => disc({ sort_by: 'vote_average.desc', 'vote_count.gte': 1000, 'primary_release_date.gte': d + '-01-01', 'primary_release_date.lte': (d + 9) + '-12-31' }, p)));
+  R.forEach(d => { if (d.id.startsWith('dec:')) d.e = +d.id.slice(4); });
   Object.keys(REGC).forEach(r => lz('reg:' + r, 'Regions', 'Acclaimed: ' + r, 'Popular and well rated', p => disc({ with_origin_country: REGC[r], sort_by: 'popularity.desc', 'vote_count.gte': 300, 'vote_average.gte': 7 }, p)));
   return R;
 }
@@ -945,11 +1034,12 @@ const setHome = patch => { S.home = Object.assign({ order: homeOrder(), min: [] 
 function bannerize(html, id) {
   const min = isMin(id), basic = last === 'list';
   return html.replace('<section class="sh"', `<section class="sh bn${min ? ' min' : ''}" data-rid="${esc(id)}"`)
-    .replace('<button class="arr" data-sc="-1"', `<span class="bctl">${basic ? '' : `<button class="bi" data-swap="${esc(id)}" aria-label="Swap for another category">${I.shuf}</button>`}<button class="bi" data-eye="${esc(id)}" aria-label="${min ? 'Open' : 'Fold away'} this row" aria-pressed="${!min}">${min ? EYE_SHUT : EYE}</button><button class="bi" data-rmrow="${esc(id)}" aria-label="Remove this row">${I.x}</button></span><button class="arr" data-sc="-1"`);
+    .replace('<button class="arr" data-sc="-1"', `<span class="bctl">${basic ? '' : `<button class="bi${last === 'home' && SUG[id] ? ' sug' : ''}" data-swap="${esc(id)}" aria-label="${last === 'home' && SUG[id] ? 'A category that suits you better' : 'Swap for another category'}">${I.shuf}</button>`}<button class="bi" data-eye="${esc(id)}" aria-label="${min ? 'Open' : 'Fold away'} this row" aria-pressed="${!min}">${min ? EYE_SHUT : EYE}</button><button class="bi" data-rmrow="${esc(id)}" aria-label="Remove this row">${I.x}</button></span><button class="arr" data-sc="-1"`);
 }
 function home() {
   if (S.homeTab === 'pl') return plHome();
   const defs = rowDefs(), by = {}; defs.forEach(d => by[d.id] = d);
+  computeSug();
   let h = homeSwitch() + `<div class="pad tunewrap">${tuneBar('htq')}</div>`;
   if (tuneOn()) h += lazyShelf('Tuned for you', tuneLabel(), () => tuned(1), '', 1, 'tunedrow');
   h += `<section class="hero" id="hero"><div class="sk" style="grid-area:p"></div><div class="hh"><span class="eyb">Tonight's picks</span><h1>Finding something…</h1></div></section>`;
@@ -979,8 +1069,39 @@ function eyeRow(id) {
   sec.classList.toggle('min', m.has(id));
   const b = sec.querySelector('[data-eye]'); b.innerHTML = m.has(id) ? EYE_SHUT : EYE; b.setAttribute('aria-pressed', String(!m.has(id)));
 }
-function swapRow(id) {
+const GROUP_L = [['Just for fun', 'Just for fun'], ['Top', 'The big three'], ['For you', 'Made for you'], ['Themes', 'Hand-picked themes'], ['Live', 'Live from TMDB'], ['Topics', 'Niche topics'], ['Studios and franchises', 'Studios and franchises'], ['Decades', 'Decades'], ['Regions', 'Around the world'], ['Genres', 'Genres']];
+function swapSheet(id) {
+  const A = pga() || HOMEA, home = A === HOMEA, defs = home ? rowDefs() : A.defs(), o = A.order(), curD = defs.find(d => d.id === id);
+  const pool = home ? defs.filter(d => !o.includes(d.id)) : A.pool();
+  const sug = home && SUG[id] ? defs.find(d => d.id === SUG[id]) : null;
+  const rec = home ? pool.filter(d => d !== sug).map(d => [d, rowRank(d)]).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]) : [];
+  const gl = home ? GROUP_L : [...new Set(pool.map(d => d.grp))].map(g => [g, g]);
+  const nm = curD ? curD.t : 'this row';
+  const btn = d => `<button class="addc" data-swapto="${esc(d.id)}" data-swapfrom="${esc(id)}"><b>${esc(d.t)}</b>${d.sub ? `<span>${esc(d.sub)}</span>` : ''}</button>`;
+  cur = curP = null; hist = []; show();
+  panel.innerHTML = sbar() + `<h2 class="ph">Swap ${esc(nm)}</h2>` +
+    (sug ? `<div class="sugc"><span class="eyb">New for you</span><b>${esc(sug.t)}</b><p class="meta">${esc(sugWhy(sug))}</p><div class="btns"><button class="b pri" data-swapto="${esc(sug.id)}" data-swapfrom="${esc(id)}">Swap it in</button><button class="b" data-sugno="${esc(id)}">Keep ${esc(nm)}</button></div></div>` : '') +
+    (rec.length ? `<h3>Recommended for you</h3><div class="addl">${rec.map(btn).join('')}</div>` : '') +
+    gl.map(([g, l]) => { const r = pool.filter(d => d.grp === g && d !== sug && !rec.includes(d)); return r.length ? `<h3>${esc(l)}</h3><div class="addl">${r.map(btn).join('')}</div>` : ''; }).join('');
+}
+function sugKeep(id) {
+  const to = SUG[id]; if (!to) return closeSheetQuiet();
+  S.home = Object.assign({}, S.home, { no: [...((S.home && S.home.no) || []), id + '>' + to] }); delete SUG[id]; save();
+  const b = view.querySelector(`[data-swap="${CSS.escape(id)}"]`); if (b) b.classList.remove('sug');
+  closeSheetQuiet();
+}
+function closeSheetQuiet() { sheet.hidden = true; document.body.classList.remove('lock'); panel.innerHTML = ''; dirty = false; }
+function swapRow(id, to) {
   const A = pga() || HOMEA, sec = view.querySelector(`[data-rid="${CSS.escape(id)}"]`);
+  if (to) {
+    closeSheetQuiet();
+    const d = (A === HOMEA ? rowDefs() : A.defs()).find(x => x.id === to); if (!d) return;
+    const html = d.mk(cssId(d.id)) || `<section class="sh"><div class="shh"><div><h2>${esc(d.t)}</h2></div></div></section>`;
+    A.replace(id, d.id); delete SUG[id];
+    if (SHOWN_ROWS.includes(id)) SHOWN_ROWS[SHOWN_ROWS.indexOf(id)] = d.id;
+    if (sec) { sec.outerHTML = bannerize(html, d.id); const n = view.querySelector(`[data-rid="${CSS.escape(d.id)}"]`); if (n) { n.classList.add('swapin'); fitText(n); n.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } arm(view); }
+    return;
+  }
   let pool = A.pool();
   const niche = pool.filter(d => d.grp === 'Topics' || d.grp === 'Themes');
   for (let tries = 0; tries < 6 && pool.length; tries++) {
@@ -995,7 +1116,7 @@ function swapRow(id) {
 }
 function addRowSheet() {
   const A = pga() || HOMEA, defs = A === HOMEA ? rowDefs().filter(d => !homeOrder().includes(d.id)) : A.pool();
-  const gl = A === HOMEA ? [['Topics', 'Niche topics'], ['Themes', 'Hand-picked themes'], ['For you', 'Made for you'], ['Decades', 'Decades'], ['Regions', 'Around the world'], ['Genres', 'Genres'], ['Studios and franchises', 'Studios and franchises'], ['Live', 'Live from TMDB']] : [...new Set(defs.map(d => d.grp))].map(g => [g, g]);
+  const gl = A === HOMEA ? GROUP_L : [...new Set(defs.map(d => d.grp))].map(g => [g, g]);
   cur = curP = null; hist = []; show();
   panel.innerHTML = sbar() + `<h2 class="ph">Add a category</h2><p class="meta">${defs.length ? `Tap one to put it at the top of ${A.name}.` : `Every category for ${A.name} is already showing.`}</p>` + gl.map(([g, l]) => { const r = defs.filter(d => d.grp === g); return r.length ? `<h3>${l}</h3><div class="addl">${r.map(d => `<button class="addc" data-addid="${esc(d.id)}"><b>${esc(d.t)}</b>${d.sub ? `<span>${esc(d.sub)}</span>` : ''}</button>`).join('')}</div>` : ''; }).join('');
 }
@@ -1446,7 +1567,6 @@ async function computeAuto() {
     Object.entries(kc).filter(e => e[1] >= 3).sort((a, b) => b[1] - a[1]).slice(0, 3).forEach(([id]) => rows.push({ id: 'au:k:' + id, kind: 'kw', kw: +id, t: kn[id].charAt(0).toUpperCase() + kn[id].slice(1), sub: `Made for you: it keeps turning up in what you ${S.loved.length ? 'love' : 'watch'}` }));
     const known = new Set(S.autoSeen || []), fresh = rows.filter(r => !known.has(r.id));
     S.auto = { sig, rows }; S.autoSeen = [...known, ...fresh.map(r => r.id)];
-    if (fresh.length) { const o = homeOrder(); o.splice(Math.min(2, o.length), 0, ...fresh.map(r => r.id)); S.home = Object.assign({}, S.home, { order: o }); }
     saveQuiet();
   } finally { autoBusy = false; }
 }
@@ -1694,7 +1814,7 @@ function sbLoad() {
 }
 /* lists keep their order; everything else is compared as a whole value */
 const SYNC_LISTS = ['seen', 'loved', 'watch', 'nope', 'queue', 'fav10'];
-const SYNC_FIELDS = ['home', 'lay', 'gpref', 'kpref', 'moods', 'eras', 'len', 'subs', 'svc', 'svcMode', 'region', 'theme', 'acc', 'hide', 'kind', 'nopeWhy', 'tune', 'auto', 'autoSeen', 'onboarded', 'deckHint', 'token'];
+const SYNC_FIELDS = ['home', 'homeV', 'lay', 'gpref', 'kpref', 'moods', 'eras', 'len', 'subs', 'svc', 'svcMode', 'region', 'theme', 'acc', 'hide', 'kind', 'nopeWhy', 'tune', 'auto', 'autoSeen', 'onboarded', 'deckHint', 'token'];
 function syncPack(src) {
   const o = { v: 1 }; SYNC_LISTS.forEach(k => { o[k] = (src[k] || []).slice(); }); SYNC_FIELDS.forEach(k => { if (src[k] !== undefined) o[k] = src[k]; });
   o.fav = (src.fav || []).slice(); o.items = Object.assign({}, src.items); o.sig = Object.assign({}, src.sig); o.pl = src.pl || []; o.plSaved = src.plSaved || [];
@@ -2038,7 +2158,7 @@ function obAct(a) {
   if (a === 'import') { S.onboarded = true; save(); OB = null; document.body.classList.remove('onb'); location.hash = 'you/data'; }
 }
 function obFinish() {
-  if (OB && OB.rank.length) { const o = homeOrder().filter(id => !OB.rank.includes(id)); S.home = Object.assign({}, S.home, { order: [...OB.rank, ...o] }); }
+  if (OB && OB.rank.length) { const pk = OB.rank.filter(id => !TOP3.includes(id)), rest = defOrder().filter(id => !TOP3.includes(id) && !pk.includes(id)); S.home = Object.assign({}, S.home, { order: [...TOP3, ...pk, ...rest].slice(0, Math.max(13, TOP3.length + pk.length)) }); }
   S.onboarded = true; S.top = null; DK = null; OB = null; save();
   document.body.classList.remove('onb'); syncTop();
   if (location.hash === '#picks') route(true); else location.hash = 'picks';
@@ -2938,7 +3058,9 @@ document.addEventListener('click', e => {
   if (ds.tile) { for (const r of tileRows()) { const tl = r[3].find(x => x.id === ds.tile); if (tl) return goDiscover(tl.f); } return; }
   if (ds.eye) return eyeRow(ds.eye);
   if (ds.rmrow) return removeRow(ds.rmrow);
-  if (ds.swap) return swapRow(ds.swap);
+  if (ds.swapto) return swapRow(ds.swapfrom, ds.swapto);
+  if (ds.sugno) return sugKeep(ds.sugno);
+  if (ds.swap) return swapSheet(ds.swap);
   if (ds.addrow !== undefined) return addRowSheet();
   if (ds.addid) return addRow(ds.addid);
   if (ds.why) return nopeWhy(ds.why);
