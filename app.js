@@ -2,7 +2,7 @@
 /* SeenItAll: film and TV discovery on top of TMDB, plus hand-curated themed shelves (data.js).
    Everything personal (lists, favourites, token) is stored in this browser's localStorage. */
 (() => {
-const VER = 42;
+const VER = 43;
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
 /* image sizes; Data saver (You › Display and data) swaps to smaller ones */
 const Q = () => S.lowres ? { card: 'w185', deck: 'w500', next: 'w342', back: 'w300', bg: 'w92', thumb: 'w92' } : { card: 'w342', deck: 'original', next: 'w780', back: 'w780', bg: 'w342', thumb: 'w154' };
@@ -886,27 +886,34 @@ const uniqK = l => { const s = new Set(); return l.filter(x => x && !s.has(x.key
 const halfYearAgo = new Date(Date.now() - 182 * 864e5).toISOString().slice(0, 10);
 const kwIds = async names => (await Promise.all(names.map(n => kwId(n).catch(() => null)))).filter(Boolean).join('|');
 async function kwRow(names, m, p, tv) { const k = await kwIds(names); if (!k) return []; return disc(Object.assign({ with_keywords: k, sort_by: 'popularity.desc' }, m), p, tv); }
-/* the fun rows: cheeky names, each a recipe. The genres say what it's about, so it can be matched to your taste */
-const FUN = [
-  ['flirty', 'Flirty flicks', 'Highly rated, and a little bit sexy', [10749], p => kwRow(['sensuality', 'erotic', 'seduction', 'lust', 'forbidden love'], { with_genres: 10749, 'vote_average.gte': 6.8, 'vote_count.gte': 400 }, p)],
-  ['guns', 'All guns blazing', 'Huge explosions and one-man armies', [28], p => kwRow(['one man army', 'explosion', 'shootout', 'gunfight'], { with_genres: 28, 'vote_count.gte': 1500, 'vote_average.gte': 6.3 }, p, null)],
-  ['lockin', 'Lock-in', 'Long, demanding and worth every minute', [18, 36], p => disc({ 'with_runtime.gte': 160, 'vote_average.gte': 7.6, 'vote_count.gte': 2000, sort_by: 'vote_count.desc' }, p, null)],
-  ['twist', 'You didn\'t see that coming', 'Famous for the twist', [9648, 53], p => kwRow(['twist ending', 'plot twist', 'surprise ending'], { 'vote_average.gte': 7, 'vote_count.gte': 1500, sort_by: 'vote_count.desc' }, p)],
-  ['skills', 'A particular set of skills…', 'Taken, John Wick, Nobody and every Statham', [28, 53], async p => uniqK(interleave([await kwRow(['one man army', 'hitman', 'retired assassin', 'former special forces', 'vigilante'], { with_genres: 28, 'vote_count.gte': 800, 'vote_average.gte': 6.2 }, p, null), await disc({ with_cast: 976, sort_by: 'popularity.desc', 'vote_count.gte': 500 }, p, null)]))],
-  ['eotw', 'End of the world', 'Disasters on the biggest possible scale', [28, 878, 12], p => kwRow(['natural disaster', 'disaster', 'end of the world', 'asteroid', 'meteor', 'tsunami'], { 'vote_count.gte': 800, 'vote_average.gte': 5.8 }, p, null)],
-  ['alone', 'Don\'t watch alone', 'The properly scary ones', [27], p => disc({ with_genres: 27, 'vote_average.gte': 7, 'vote_count.gte': 1500, sort_by: 'vote_count.desc' }, p)],
-  ['ugly', 'Ugly crying', 'Tearjerkers. You have been warned', [18, 10749], p => kwRow(['tearjerker', 'terminal illness', 'grief', 'dying and death'], { with_genres: 18, 'vote_average.gte': 7.3, 'vote_count.gte': 800 }, p)],
-  ['dumb', 'Big dumb fun', 'Loud, silly and crowd-pleasing', [28, 35], p => disc({ with_genres: '28,35', 'vote_average.gte': 5.8, 'vote_average.lte': 7.2, 'vote_count.gte': 2000, sort_by: 'popularity.desc' }, p, null)],
-  ['meet', 'Meet-cutes', 'Rom-coms worth your evening', [10749, 35], p => disc({ with_genres: '10749,35', 'vote_average.gte': 6.6, 'vote_count.gte': 1000, sort_by: 'popularity.desc' }, p)],
-  ['rich', 'Eat the rich', 'Class satire with teeth', [35, 18], p => kwRow(['class differences', 'social satire', 'wealth', 'rich vs poor', 'class conflict'], { 'vote_average.gte': 6.8, 'vote_count.gte': 500 }, p)],
-  ['loops', 'Groundhog days', 'Time loops and paradoxes', [878], p => kwRow(['time loop', 'time travel', 'time paradox'], { 'vote_count.gte': 500, 'vote_average.gte': 6.5 }, p)],
-  ['robots', 'Robots with feelings', 'AI, androids and very human machines', [878], p => kwRow(['artificial intelligence', 'android', 'robot', 'sentient robot'], { 'vote_count.gte': 500, 'vote_average.gte': 6.5 }, p)],
-  ['water', 'Something in the water', 'Sharks, snakes and creature features', [27, 53], p => kwRow(['shark', 'creature feature', 'giant monster', 'killer animal', 'sea monster'], { 'vote_count.gte': 300 }, p, null)],
-  ['montage', 'Training montage', 'Underdogs and big finals', [18], p => kwRow(['underdog', 'sports', 'boxing', 'training'], { 'vote_average.gte': 6.8, 'vote_count.gte': 800 }, p)],
-  ['xmas', 'Christmas crackers', 'For the festive season', [10751, 35], p => kwRow(['christmas', 'christmas party', 'santa claus'], { 'vote_count.gte': 300 }, p)],
-  ['kids', 'Not just for kids', 'Animation that works for grown-ups', [16], p => disc({ with_genres: 16, 'vote_average.gte': 7.8, 'vote_count.gte': 2000, sort_by: 'vote_average.desc' }, p)],
-  ['space', 'Lost in space', 'Rockets, stations and a long way from home', [878], p => kwRow(['outer space', 'space travel', 'astronaut', 'space station'], { with_genres: 878, 'vote_count.gte': 1000, 'vote_average.gte': 6.5 }, p)]
-];
+/* The fun rows. Most come from cats.js: TMDB tag groups worked out from ~6,000 well-known titles, each list scored and
+   checked by hand, so a category always means the same thing. Only specific tag groups top up with this year's
+   releases (same core tags and genre rules). A few rows are recipes (length, genre, rating) or hand-picked lists. */
+const catItem = a => a && mk({ id: a[1], [a[0] === 't' ? 'name' : 'title']: a[2], [a[0] === 't' ? 'first_air_date' : 'release_date']: a[3] ? a[3] + '-01-01' : '', poster_path: a[4] || null, vote_average: a[5], vote_count: a[6], genre_ids: a[7], original_language: a[8] }, a[0]);
+async function catRow(id, p) {
+  const c = (window.CATS || {})[id]; if (!c || p > 1) return [];
+  const base = c.l.map(i => catItem(window.CATI[i])).filter(Boolean);
+  let fresh = [];
+  if (c.k.length) {
+    const q = Object.assign({ with_keywords: c.k.join('|'), 'vote_count.gte': 150, 'vote_average.gte': 6.5, sort_by: 'popularity.desc' }, c.wg.length ? { with_genres: c.wg.join('|') } : {}, c.ng.length ? { without_genres: c.ng.join(',') } : {});
+    try { fresh = await disc(Object.assign({ 'primary_release_date.gte': yearAgo }, q), 1, Object.assign({ 'first_air_date.gte': yearAgo }, q), true); } catch (e) {}
+  }
+  return uniqK([...base.slice(0, 5), ...fresh.slice(0, 3), ...base.slice(5)]);
+}
+const pickedRow = list => async p => p > 1 ? [] : (await Promise.all(list.map(e => spResolve(e).catch(() => null)))).filter(Boolean);
+const TWISTS = [['The Sixth Sense', 1999], ['The Usual Suspects', 1995], ['Fight Club', 1999], ['Shutter Island', 2010], ['The Prestige', 2006], ['Oldboy', 2003], ['Gone Girl', 2014], ['Memento', 2000], ['The Others', 2001], ['Primal Fear', 1996], ['Se7en', 1995], ['Saw', 2004], ['Get Out', 2017], ['Arrival', 2016], ['Identity', 2003], ['Orphan', 2009], ['Prisoners', 2013], ['Planet of the Apes', 1968], ['Psycho', 1960], ['The Invisible Guest', 2016], ['Predestination', 2014], ['The Game', 1997], ['Unbreakable', 2000], ['Split', 2017], ['The Village', 2004], ['Now You See Me', 2013], ['Searching', 2018], ['Knives Out', 2019], ['The Machinist', 2004], ['Triangle', 2009], ['Les Diaboliques', 1955], ['Witness for the Prosecution', 1957], ['Chinatown', 1974], ['The Wailing', 2016], ['Incendies', 2010], ['Mulholland Drive', 2001]];
+const EAT_RICH = [['Parasite', 2019], ['Triangle of Sadness', 2022], ['The Menu', 2022], ['Knives Out', 2019], ['Glass Onion: A Knives Out Mystery', 2022], ['Ready or Not', 2019], ['Saltburn', 2023], ['Us', 2019], ['The Platform', 2019], ['Snowpiercer', 2013], ['Trading Places', 1983], ['The Great Gatsby', 2013], ['In Time', 2011], ['Match Point', 2005], ['The Wolf of Wall Street', 2013], ['Bodies Bodies Bodies', 2022], ['Anora', 2024], ['Burning', 2018], ['Gosford Park', 2001], ['The Discreet Charm of the Bourgeoisie', 1972], ['Elysium', 2013], ['Squid Game', 2021, 't'], ['Succession', 2018, 't'], ['The White Lotus', 2021, 't']];
+const RECIPES = {
+  lockin: ['Lock-in', 'Long, demanding and worth every minute', [18, 36], p => disc({ 'with_runtime.gte': 160, 'vote_average.gte': 7.6, 'vote_count.gte': 2000, sort_by: 'vote_count.desc' }, p, null)],
+  alone: ['Don\'t watch alone', 'The properly scary ones', [27], p => disc({ with_genres: 27, 'vote_average.gte': 7, 'vote_count.gte': 1500, sort_by: 'vote_count.desc' }, p)],
+  dumb: ['Big dumb fun', 'Loud, silly and crowd-pleasing', [28, 35], p => disc({ with_genres: '28,35', 'vote_average.gte': 5.8, 'vote_average.lte': 7.2, 'vote_count.gte': 2000, sort_by: 'popularity.desc' }, p, null)],
+  kids: ['Not just for kids', 'Animation that works for grown-ups', [16], p => disc({ with_genres: 16, 'vote_average.gte': 7.8, 'vote_count.gte': 2000, sort_by: 'vote_average.desc' }, p)],
+  twist: ['You didn\'t see that coming', 'Famous for the twist (hand-picked, no spoilers)', [9648, 53], pickedRow(TWISTS)],
+  rich: ['Eat the rich', 'Class satire with teeth (hand-picked)', [35, 18], pickedRow(EAT_RICH)]
+};
+/* the order fun rows are offered in when nothing about you separates them */
+const FUN_ORDER = ['flirty', 'guns', 'lockin', 'twist', 'skills', 'eotw', 'heist', 'spies', 'water', 'laughs', 'duvet', 'edge', 'alone', 'ugly', 'dumb', 'meet', 'rich', 'loops', 'robots', 'montage', 'xmas', 'kids', 'space', 'killer', 'whodunit', 'ghosts', 'slasher', 'zombies', 'afterend', 'aliens', 'dystopia', 'capes', 'sorcery', 'fairytale', 'teen', 'speed', 'prison', 'court', 'war', 'mob', 'treasure', 'fame', 'fists', 'road', 'song', 'fangs', 'cosmic', 'cops', 'wild', 'west', 'pirates'];
+const FUN = FUN_ORDER.map(id => { const r = RECIPES[id], c = (window.CATS || {})[id]; return r ? [id, r[0], r[1], r[2], r[3]] : c ? [id, c.t, c.s, c.g, p => catRow(id, p)] : null; }).filter(Boolean);
 /* Friday Night Flicks: the biggest earners, the franchise heavyweights, and whatever's big right now */
 const fnfLoad = async p => uniqK(interleave(await Promise.all([
   disc({ sort_by: 'revenue.desc', 'vote_average.gte': 6.4, 'vote_count.gte': 4000 }, p, null),
