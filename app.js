@@ -710,7 +710,7 @@ function setup(msg) {
 
 /* ---------- detail + person sheets ---------- */
 let cur = null, curP = null, curF = null, hist = [], dirty = false;
-function show() { if (sheet.hidden) { sheet.hidden = false; document.body.classList.add('lock'); } panel.scrollTop = 0; }
+function show() { panel.classList.remove('addp'); closePop(); if (sheet.hidden) { sheet.hidden = false; document.body.classList.add('lock'); } panel.scrollTop = 0; }
 function pushCur() { if (!sheet.hidden && (cur || curP || curF)) hist.push(cur ? { f: cur } : curP ? { p: curP } : { x: curF }); curF = null; }
 function closeD() { trailersDone(); sheet.hidden = true; document.body.classList.remove('lock'); panel.innerHTML = ''; cur = curP = curF = null; hist = []; if (dirty) { dirty = false; if (last === 'picks') { if (!DK) deck(); else renderDk(0); } else route(true); } }
 function goBack() { const h = hist.pop(); if (!h) return; if (h.f) openD(h.f, false); else if (h.x) factSheet(h.x, false); else openP(h.p.id, h.p.n, false); }
@@ -1077,22 +1077,31 @@ function eyeRow(id) {
   const b = sec.querySelector('[data-eye]'); b.innerHTML = m.has(id) ? EYE_SHUT : EYE; b.setAttribute('aria-pressed', String(!m.has(id)));
 }
 const GROUP_L = [['Just for fun', 'Just for fun'], ['Top', 'The big three'], ['For you', 'Made for you'], ['Themes', 'Hand-picked themes'], ['Live', 'Live from TMDB'], ['Topics', 'Niche topics'], ['Studios and franchises', 'Studios and franchises'], ['Decades', 'Decades'], ['Regions', 'Around the world'], ['Genres', 'Genres']];
-function swapSheet(id) {
-  const A = pga() || HOMEA, home = A === HOMEA, defs = home ? rowDefs() : A.defs(), o = A.order(), curD = defs.find(d => d.id === id);
+/* the swap button slides out a small menu: a "new for you" pick if there is one, the top matches, and Surprise me */
+let POP = null;
+function closePop() { if (!POP) return; const p = POP; POP = null; p.classList.remove('on'); setTimeout(() => p.remove(), 260); }
+function swapPop(id, btn) {
+  if (POP && POP.dataset.for === id) return closePop();
+  closePop();
+  const A = pga() || HOMEA, home = A === HOMEA, defs = home ? rowDefs() : A.defs(), o = A.order();
   const pool = home ? defs.filter(d => !o.includes(d.id)) : A.pool();
   const sug = home && SUG[id] ? defs.find(d => d.id === SUG[id]) : null;
-  const rec = home ? pool.filter(d => d !== sug).map(d => [d, rowRank(d)]).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]) : [];
-  const gl = home ? GROUP_L : [...new Set(pool.map(d => d.grp))].map(g => [g, g]);
-  const nm = curD ? curD.t : 'this row';
-  const btn = d => `<button class="addc" data-swapto="${esc(d.id)}" data-swapfrom="${esc(id)}"><b>${esc(d.t)}</b>${d.sub ? `<span>${esc(d.sub)}</span>` : ''}</button>`;
-  cur = curP = null; hist = []; show();
-  panel.innerHTML = sbar() + `<h2 class="ph">Swap ${esc(nm)}</h2>` +
-    (sug ? `<div class="sugc"><span class="eyb">New for you</span><b>${esc(sug.t)}</b><p class="meta">${esc(sugWhy(sug))}</p><div class="btns"><button class="b pri" data-swapto="${esc(sug.id)}" data-swapfrom="${esc(id)}">Swap it in</button><button class="b" data-sugno="${esc(id)}">Keep ${esc(nm)}</button></div></div>` : '') +
-    (rec.length ? `<h3>Recommended for you</h3><div class="addl">${rec.map(btn).join('')}</div>` : '') +
-    gl.map(([g, l]) => { const r = pool.filter(d => d.grp === g && d !== sug && !rec.includes(d)); return r.length ? `<h3>${esc(l)}</h3><div class="addl">${r.map(btn).join('')}</div>` : ''; }).join('');
+  const rec = (home ? pool.filter(d => d !== sug).map(d => [d, rowRank(d)]) : pool.map(d => [d, Math.random()])).sort((a, b) => b[1] - a[1]).slice(0, sug ? 2 : 3).map(x => x[0]);
+  const it = d => `<button class="popi" data-swapto="${esc(d.id)}" data-swapfrom="${esc(id)}">${esc(d.t)}</button>`;
+  const el = document.createElement('div'); el.className = 'pop'; el.dataset.for = id; el.setAttribute('role', 'menu');
+  el.innerHTML = (sug ? `<button class="popi sug" data-swapto="${esc(sug.id)}" data-swapfrom="${esc(id)}"><b>${esc(sug.t)}</b><small>${esc(sugWhy(sug))}</small></button>` : '') +
+    rec.map(it).join('') + `<button class="popi rnd" data-swaprnd="${esc(id)}">${I.shuf}Surprise me</button>` + (sug ? `<button class="popi keep" data-sugno="${esc(id)}">Keep this row</button>` : '');
+  document.body.appendChild(el);
+  const r = btn.getBoundingClientRect(), h = el.offsetHeight, below = r.bottom + 6 + h < innerHeight - 70;
+  el.style.top = (below ? r.bottom + 6 : Math.max(10, r.top - 6 - h)) + 'px'; el.style.right = Math.max(10, innerWidth - r.right - 4) + 'px';
+  el.style.transformOrigin = (below ? 'top' : 'bottom') + ' right';
+  void el.offsetWidth; el.classList.add('on'); POP = el;
 }
+addEventListener('scroll', () => closePop(), { passive: true });
+addEventListener('hashchange', () => closePop());
 function sugKeep(id) {
-  const to = SUG[id]; if (!to) return closeSheetQuiet();
+  const to = SUG[id]; if (!to) return closePop();
+  closePop();
   S.home = Object.assign({}, S.home, { no: [...((S.home && S.home.no) || []), id + '>' + to] }); delete SUG[id]; save();
   const b = view.querySelector(`[data-swap="${CSS.escape(id)}"]`); if (b) b.classList.remove('sug');
   closeSheetQuiet();
@@ -1100,8 +1109,8 @@ function sugKeep(id) {
 function closeSheetQuiet() { sheet.hidden = true; document.body.classList.remove('lock'); panel.innerHTML = ''; dirty = false; }
 function swapRow(id, to) {
   const A = pga() || HOMEA, sec = view.querySelector(`[data-rid="${CSS.escape(id)}"]`);
+  closePop();
   if (to) {
-    closeSheetQuiet();
     const d = (A === HOMEA ? rowDefs() : A.defs()).find(x => x.id === to); if (!d) return;
     const html = d.mk(cssId(d.id)) || `<section class="sh"><div class="shh"><div><h2>${esc(d.t)}</h2></div></div></section>`;
     A.replace(id, d.id); delete SUG[id];
@@ -1121,11 +1130,24 @@ function swapRow(id, to) {
     return;
   }
 }
+/* Add a category: the one place the full list appears. Text tabs along the top, plain rows below */
+const TAB_L = { 'Just for fun': 'Fun', 'Top': 'Big three', 'For you': 'For you', 'Themes': 'Themes', 'Live': 'Live', 'Topics': 'Topics', 'Studios and franchises': 'Studios', 'Decades': 'Decades', 'Regions': 'World', 'Genres': 'Genres' };
+let ADDS = null;
 function addRowSheet() {
-  const A = pga() || HOMEA, defs = A === HOMEA ? rowDefs().filter(d => !homeOrder().includes(d.id)) : A.pool();
-  const gl = A === HOMEA ? GROUP_L : [...new Set(defs.map(d => d.grp))].map(g => [g, g]);
-  cur = curP = null; hist = []; show();
-  panel.innerHTML = sbar() + `<h2 class="ph">Add a category</h2><p class="meta">${defs.length ? `Tap one to put it at the top of ${A.name}.` : `Every category for ${A.name} is already showing.`}</p>` + gl.map(([g, l]) => { const r = defs.filter(d => d.grp === g); return r.length ? `<h3>${l}</h3><div class="addl">${r.map(d => `<button class="addc" data-addid="${esc(d.id)}"><b>${esc(d.t)}</b>${d.sub ? `<span>${esc(d.sub)}</span>` : ''}</button>`).join('')}</div>` : ''; }).join('');
+  const A = pga() || HOMEA, home = A === HOMEA, defs = home ? rowDefs().filter(d => !homeOrder().includes(d.id)) : A.pool();
+  const gl = (home ? GROUP_L.map(x => x[0]) : [...new Set(defs.map(d => d.grp))]).filter(g => defs.some(d => d.grp === g));
+  ADDS = { defs, g: gl[0] };
+  cur = curP = null; hist = []; show(); panel.classList.add('addp');
+  panel.innerHTML = sbar() + `<h2 class="ph">Add a category</h2>` + (gl.length
+    ? `<div class="atabs" role="tablist">${gl.map(g => `<button role="tab" data-atab="${esc(g)}" aria-selected="${g === ADDS.g}">${esc(TAB_L[g] || g)}</button>`).join('')}</div><div class="alist" id="alist">${addList(ADDS.g)}</div>`
+    : `<p class="meta">Everything is already on ${esc(A.name)}.</p>`);
+}
+const addList = g => ADDS.defs.filter(d => d.grp === g).map(d => `<button class="ai" data-addid="${esc(d.id)}"><span><b>${esc(d.t)}</b>${d.sub ? `<small>${esc(d.sub)}</small>` : ''}</span>${I.plus}</button>`).join('');
+function addTab(g) {
+  if (!ADDS) return; ADDS.g = g;
+  panel.querySelectorAll('[data-atab]').forEach(b => b.setAttribute('aria-selected', b.dataset.atab === g));
+  const l = $('#alist'); if (!l) return; l.innerHTML = addList(g); l.classList.remove('sw'); void l.offsetWidth; l.classList.add('sw');
+  const tb = panel.querySelector(`[data-atab="${CSS.escape(g)}"]`); if (tb) tb.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
 }
 function addRow(id) {
   (pga() || HOMEA).addTop(id);
@@ -3027,6 +3049,7 @@ function sheetLists(key) {
   const sb = panel.querySelector('.sbar'); if (sb && S.nope.includes(key)) sb.insertAdjacentHTML('afterend', hidBar(key));
 }
 document.addEventListener('click', e => {
+  if (POP && !e.target.closest('.pop') && !e.target.closest('[data-swap]')) { closePop(); e.preventDefault(); return; } /* a tap outside only closes the menu */
   const t = e.target.closest('button,a'); if (!t) return; const ds = t.dataset;
   if (ds.close !== undefined) return closeD();
   if (ds.dk) return deckAct(ds.dk);
@@ -3066,8 +3089,10 @@ document.addEventListener('click', e => {
   if (ds.eye) return eyeRow(ds.eye);
   if (ds.rmrow) return removeRow(ds.rmrow);
   if (ds.swapto) return swapRow(ds.swapfrom, ds.swapto);
+  if (ds.swaprnd) return swapRow(ds.swaprnd);
   if (ds.sugno) return sugKeep(ds.sugno);
-  if (ds.swap) return swapSheet(ds.swap);
+  if (ds.swap) return swapPop(ds.swap, t);
+  if (ds.atab) return addTab(ds.atab);
   if (ds.addrow !== undefined) return addRowSheet();
   if (ds.addid) return addRow(ds.addid);
   if (ds.why) return nopeWhy(ds.why);
